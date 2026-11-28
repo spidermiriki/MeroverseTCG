@@ -28,20 +28,11 @@ interface UserData {
   username: string;
 }
 
-interface Card {
-  id: string;
-  number: number;
-  name: string;
-  rarity: string;
-  imageUrl: string;
-}
-
 export default function HomePage() {
   const [userData, setUserData] = useState<UserData | null>(null);
   const [pack, setPack] = useState<Pack | null>(null);
   const [ownedCount, setOwnedCount] = useState<number>(0);
-  const [drawnCards, setDrawnCards] = useState<Card[] | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [flowOpen, setFlowOpen] = useState(false);
   const [error, setError] = useState("");
   // Tick every second for live timer re-render
   const [, setNow] = useState(() => new Date());
@@ -80,23 +71,23 @@ export default function HomePage() {
   const hasFree = energy > 0;
   const canAfford = userData && pack ? userData.coins >= pack.price : false;
 
-  const openPack = async () => {
-    if (!pack || loading) return;
-    const isFree = hasFree;
-    if (!isFree && !canAfford) { setError("Pas assez de pièces ou d'énergie."); return; }
-    setLoading(true); setError("");
-    try {
-      const res = await fetch("/api/packs/open", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ packId: pack.id, isFree }),
-      });
-      const data = await res.json();
-      if (!res.ok) setError(data.error);
-      else { setDrawnCards(data.cards); await fetchData(); }
-    } catch { setError("Erreur réseau."); }
-    finally { setLoading(false); }
+  const openPack = () => {
+    if (!pack) return;
+    if (!hasFree && !canAfford) { setError("Pas assez de pièces ou d'énergie."); return; }
+    setError("");
+    setFlowOpen(true);
   };
+
+  const handleFlowClose = useCallback(async () => {
+    setFlowOpen(false);
+    await fetchData();
+  }, [fetchData]);
+
+  const handleOpenAgain = useCallback(async () => {
+    setFlowOpen(false);
+    await fetchData();
+    setFlowOpen(true);
+  }, [fetchData]);
 
   return (
     <div className="flex flex-col h-[calc(100svh-96px)] overflow-hidden px-6 pt-6 pb-4 gap-6">
@@ -216,7 +207,7 @@ export default function HomePage() {
               animate={{ y: [0, -8, 0] }}
               transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
               onClick={openPack}
-              className={cn("cursor-pointer select-none", loading && "opacity-60 pointer-events-none")}
+              className={cn("cursor-pointer select-none")}
             >
               <div style={{ position: "relative", width: 195, height: 328 }}>
                 {/* Lueurs — derrière le booster, pointer-events none */}
@@ -308,8 +299,14 @@ export default function HomePage() {
         </div>{/* fin content z-10 */}
       </div>{/* fin vitrine panel */}
 
-      {drawnCards && (
-        <PackOpeningModal cards={drawnCards} onClose={() => setDrawnCards(null)} />
+      {flowOpen && pack && (
+        <PackOpeningModal
+          pack={pack}
+          energy={energy}
+          isFree={hasFree}
+          onClose={handleFlowClose}
+          onOpenAgain={handleOpenAgain}
+        />
       )}
     </div>
   );

@@ -113,6 +113,16 @@ NEXTAUTH_URL       # URL publique (ex: https://meroverse.vercel.app)
 
 ---
 
+## Tests
+
+`npm test` lance `vitest run` (tests unitaires purs, pas de base, pas de Next.js).
+
+**Règle :** toute nouvelle logique de jeu (énergie, orbes, échanges, enchères, rôles de groupe…) vient avec ses tests dans `__tests__/`. Le CI bloque les PR si les tests échouent.
+
+Les modules testables sont extraits en fonctions pures dans `lib/` — pas de `useReducer` ou de composants dans les fichiers de test.
+
+---
+
 ## Commits et Pull Requests
 
 - Ne jamais ajouter de ligne `Co-Authored-By:` dans les messages de commit.
@@ -121,10 +131,28 @@ NEXTAUTH_URL       # URL publique (ex: https://meroverse.vercel.app)
 
 ---
 
+## Sécurité des routes API
+
+**Règle absolue : chaque route API admin ou dev vérifie `isAdmin` elle-même.**
+
+Le middleware Next.js et les layouts serveur ne protègent que les *pages*. Les routes API sous `app/api/` sont accessibles directement par HTTP indépendamment du middleware. Toute route sous `/api/admin/` ou `/api/dev/` doit donc impérativement contenir, en début de handler :
+
+```ts
+const session = await getServerSession(authOptions);
+if (!session?.user?.id) return NextResponse.json({ error: "Non authentifié." }, { status: 401 });
+
+const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { isAdmin: true } });
+if (!user?.isAdmin) return NextResponse.json({ error: "Accès refusé." }, { status: 403 });
+```
+
+Ne jamais supposer qu'un layout ou le middleware suffit à protéger une route API.
+
+---
+
 ## Points d'attention
 
 1. **Middleware d'auth** — `middleware.ts` protège les routes `(app)/` via `withAuth` de NextAuth. Matcher : `/home`, `/collection`, `/exchange`, `/settings`, `/shop`, `/group`, `/admin/**`, `/dev/**`. La page `/login` reste publique.
 2. **`prisma migrate deploy`** — les migrations versionnées sont dans `prisma/migrations/`. Ne plus utiliser `prisma db push` sur la prod ; utiliser `prisma migrate deploy` (automatique via `vercel.json` buildCommand).
-3. **RAINBOW absent de `RARITY_WEIGHTS`** dans `lib/pack-odds.ts` — ne peut pas tomber en booster (voulu).
+3. **RAINBOW dans `RARITY_WEIGHTS`** à 0.1 (total des poids = 100.0) depuis PR #12.
 4. **Stripe non implémenté** — la boutique Coins est un stub.
 5. **⚠ Ne jamais appeler `/api/admin/reset-collection` en production** — cette route fait une cascade sur les collections, les enchères et les favoris. Réservée aux environnements de test uniquement.
