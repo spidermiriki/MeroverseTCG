@@ -113,6 +113,16 @@ NEXTAUTH_URL       # URL publique (ex: https://meroverse.vercel.app)
 
 ---
 
+## Tests
+
+`npm test` lance `vitest run` (tests unitaires purs, pas de base, pas de Next.js).
+
+**Règle :** toute nouvelle logique de jeu (énergie, orbes, échanges, enchères, rôles de groupe…) vient avec ses tests dans `__tests__/`. Le CI bloque les PR si les tests échouent.
+
+Les modules testables sont extraits en fonctions pures dans `lib/` — pas de `useReducer` ou de composants dans les fichiers de test.
+
+---
+
 ## Commits et Pull Requests
 
 - Ne jamais ajouter de ligne `Co-Authored-By:` dans les messages de commit.
