@@ -15,7 +15,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* font-sans scope Inter uniquement aux pages (app) — admin conserve system-ui */}
       <div className="relative z-10 flex flex-col min-h-svh font-sans">
         <main className="flex-1 pb-24 overflow-y-auto">
-          {children}
+          <div className="max-w-[430px] mx-auto w-full">
+            {children}
+          </div>
         </main>
         <BottomNav />
       </div>

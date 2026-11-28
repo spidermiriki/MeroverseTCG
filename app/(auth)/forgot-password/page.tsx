@@ -8,7 +8,6 @@ import {
   Loader2,
 } from "lucide-react";
 import Link from "next/link";
-import { SpaceBackground } from "@/components/SpaceBackground";
 import { MeroverseAvatar } from "@/components/brand/MeroverseAvatar";
 
 function PageHeader() {
@@ -254,10 +253,7 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
 
   return (
-    <div className="relative min-h-screen bg-mv-bg overflow-hidden flex flex-col">
-      <SpaceBackground />
-
-      <div className="relative z-10 flex flex-col items-center pt-[92px] px-6 pb-10">
+    <div className="flex flex-col items-center pt-[92px] px-6 pb-10">
         <PageHeader />
 
         {step === "email" && (
@@ -272,7 +268,6 @@ export default function ForgotPasswordPage() {
           <StepSent email={email} onBack={() => setStep("email")} />
         )}
         {step === "new-password" && <StepNewPassword />}
-      </div>
     </div>
   );
 }

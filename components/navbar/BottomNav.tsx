@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShoppingBag, LayoutGrid, Home, Users, ArrowLeftRight } from "lucide-react";
+import { ShoppingBag, Layers, Home, Camera, ArrowLeftRight } from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/shop",       icon: ShoppingBag,   label: "Boutique"     },
-  { href: "/collection", icon: LayoutGrid,     label: "Collection"   },
+  { href: "/collection", icon: Layers,          label: "Collection"   },
   { href: "/home",       icon: Home,           label: "Accueil"      },
-  { href: "/group",      icon: Users,          label: "Groupe insta" },
+  { href: "/group",      icon: Camera,         label: "Groupe insta" },
   { href: "/exchange",   icon: ArrowLeftRight, label: "Échange"      },
 ];
 
@@ -33,7 +33,7 @@ export function BottomNav() {
       >
         {/* Le bouton surélevé suit l'onglet actif — align-end pour que les items
             s'alignent sur la ligne de base de la barre, l'actif débordant vers le haut */}
-        <div className="flex items-end justify-around max-w-lg mx-auto px-3 pt-3 pb-1.5">
+        <div className="flex items-end justify-around max-w-[430px] mx-auto px-3 pt-3 pb-1.5">
           {NAV_ITEMS.map(({ href, icon: Icon, label }) => {
             const isActive = pathname.startsWith(href);
 

@@ -15,7 +15,6 @@ import {
   Loader2,
 } from "lucide-react";
 import Link from "next/link";
-import { SpaceBackground } from "@/components/SpaceBackground";
 import { MeroverseAvatar } from "@/components/brand/MeroverseAvatar";
 
 function getPasswordStrength(password: string): number {
@@ -81,10 +80,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="relative min-h-screen bg-mv-bg overflow-hidden flex flex-col">
-      <SpaceBackground />
-
-      <div className="relative z-10 flex flex-col items-center pt-[68px] px-6 pb-10">
+    <div className="flex flex-col items-center pt-[68px] px-6 pb-10">
         {/* Avatar */}
         <MeroverseAvatar size="md" />
 
@@ -282,7 +278,6 @@ export default function RegisterPage() {
             </Link>
           </div>
         </form>
-      </div>
     </div>
   );
 }
