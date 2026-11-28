@@ -272,6 +272,7 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
 }) {
   const [flipped, setFlipped] = useState(false);
   const [revealReady, setRevealReady] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const [secretStep, setSecretStep] = useState<0 | 1 | 2 | 3>(card.isSecret ? 1 : 0);
   const dragX = useMotionValue(0);
 
@@ -281,7 +282,6 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
   const borderColor = RARITY_BORDER[card.rarity] ?? "#ffffff";
   const remaining = totalCards - cardIndex - 1;
 
-  // Auto-advance secret steps
   useEffect(() => {
     if (secretStep === 1) {
       startRumble(soundEnabled);
@@ -292,20 +292,7 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
       const t = setTimeout(() => setSecretStep(3), 1800);
       return () => clearTimeout(t);
     }
-    if (secretStep === 0 && card.isSecret === false) {
-      stopRumble();
-    }
-  }, [secretStep, soundEnabled, card.isSecret]);
-
-  const handleFlip = () => {
-    if (flipped) return;
-    // For secret cards, only allow flip at step 3
-    if (card.isSecret && secretStep < 3) return;
-    stopRumble();
-    setFlipped(true);
-    play("card-flip", soundEnabled);
-    if (card.isSecret) play("secret-reveal", soundEnabled);
-  };
+  }, [secretStep, soundEnabled]);
 
   const handleRevealDone = () => {
     if (!revealReady) {
@@ -315,19 +302,54 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
     }
   };
 
-  const handleSwipeAway = (_: unknown, info: PanInfo) => {
-    if (Math.abs(info.offset.x) > 80 || Math.abs(info.velocity.x) > 400) {
-      onNext();
+  // Single tap handler for the whole screen
+  const handleTap = () => {
+    if (revealReady) { onNext(); return; }
+    if (!flipped) {
+      if (card.isSecret) {
+        if (secretStep < 3) {
+          setSecretStep((s) => Math.min(3, (s as number) + 1) as 1 | 2 | 3);
+        } else {
+          stopRumble();
+          setFlipped(true);
+          play("card-flip", soundEnabled);
+          play("secret-reveal", soundEnabled);
+        }
+      } else {
+        setFlipped(true);
+        play("card-flip", soundEnabled);
+      }
     }
   };
 
+  const handleSwipeEnd = (_: unknown, info: PanInfo) => {
+    if (!revealReady) return;
+    if (Math.abs(info.offset.x) > 60 || Math.abs(info.velocity.x) > 300) {
+      onNext();
+    } else {
+      dragX.set(0);
+    }
+  };
+
+  // Both faces need -webkit-backface-visibility for iOS Safari
+  const faceStyle: React.CSSProperties = {
+    position: "absolute", inset: 0,
+    backfaceVisibility: "hidden",
+    WebkitBackfaceVisibility: "hidden",
+  };
+
   return (
-    <div
-      style={{ display: "flex", flexDirection: "column", height: "100%", paddingTop: 16, paddingBottom: 32, position: "relative" }}
-      onClick={revealReady ? undefined : (card.isSecret ? (secretStep === 3 ? handleFlip : () => {
-        if (secretStep === 1) setSecretStep(2);
-        else if (secretStep === 2) setSecretStep(3);
-      }) : (flipped ? undefined : handleFlip))}
+    <motion.div
+      style={{
+        display: "flex", flexDirection: "column", height: "100%",
+        paddingTop: 16, paddingBottom: 32, position: "relative",
+        x: dragX, touchAction: "pan-y",
+      }}
+      drag={revealReady ? "x" : false}
+      dragConstraints={{ left: -300, right: 300 }}
+      dragElastic={0.15}
+      onDragEnd={handleSwipeEnd}
+      onTap={handleTap}
     >
       {/* Background glow for special revealed */}
       {revealReady && isSpecialRarity && (
@@ -343,7 +365,7 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
         </span>
       </div>
 
-      {/* WTF title (secret) */}
+      {/* WTF title (secret steps 1-3, before flip) */}
       {card.isSecret && secretStep >= 1 && !flipped && (
         <div style={{ textAlign: "center", padding: "16px 0 12px" }}>
           <motion.h1
@@ -356,7 +378,7 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
         </div>
       )}
 
-      {/* Special title (after flip) */}
+      {/* Special rarity title (after reveal) */}
       {revealReady && isSpecialRarity && (
         <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: "center", marginBottom: 16 }}>
           <span style={{ fontFamily: "var(--font-unbounded)", fontWeight: 900, fontSize: 32, letterSpacing: 3, ...getSpecialTitleStyle(card.rarity) }}>
@@ -367,31 +389,29 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
 
       {/* Card area */}
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", position: "relative" }}>
-        {/* Pre-flip: rarity pulse glow for special non-secret */}
+        {/* Rarity pulse glow — special non-secret before flip */}
         {!flipped && !card.isSecret && isSpecialRarity && (
-          <motion.div
-            animate={{ opacity: [0.3, 0.8, 0.3] }}
-            transition={{ duration: 1.4, repeat: Infinity }}
-            style={{ position: "absolute", inset: -40, background: `radial-gradient(ellipse at center, ${glowColor} 0%, transparent 55%)`, filter: "blur(20px)", pointerEvents: "none" }}
-          />
+          <motion.div animate={{ opacity: [0.3, 0.8, 0.3] }} transition={{ duration: 1.4, repeat: Infinity }}
+            style={{ position: "absolute", inset: -40, background: `radial-gradient(ellipse at center, ${glowColor} 0%, transparent 55%)`, filter: "blur(20px)", pointerEvents: "none" }} />
         )}
-
         {/* Secret glow step 2+ */}
         {card.isSecret && secretStep >= 2 && !flipped && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            style={{ position: "absolute", inset: -40, background: `radial-gradient(ellipse at center, ${glowColor} 0%, transparent 55%)`, filter: "blur(30px)", pointerEvents: "none" }}
-          />
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+            style={{ position: "absolute", inset: -40, background: `radial-gradient(ellipse at center, ${glowColor} 0%, transparent 55%)`, filter: "blur(30px)", pointerEvents: "none" }} />
         )}
-
         {/* Post-flip rarity glow */}
         {revealReady && (
           <div style={{ position: "absolute", inset: -24, background: `radial-gradient(ellipse at center, ${glowColor} 0%, transparent 65%)`, filter: "blur(16px)", borderRadius: "50%", pointerEvents: "none" }} />
         )}
 
-        {/* Flip card container */}
-        <div style={{ perspective: 1200, position: "relative" }}>
+        {/* Tremble wrapper (independent from flip axis) */}
+        <motion.div
+          animate={!flipped && card.isSecret && secretStep >= 1 && secretStep <= 2
+            ? { x: [-4, 4, -4], rotate: [-2, 2, -2] }
+            : { x: 0, rotate: 0 }}
+          transition={{ duration: 0.3, repeat: !flipped && card.isSecret && secretStep <= 2 ? Infinity : 0 }}
+          style={{ position: "relative" }}
+        >
           {/* CardStack behind */}
           {!flipped && remaining > 0 && (
             <div style={{ position: "absolute", right: -18, top: 10, pointerEvents: "none" }}>
@@ -401,59 +421,49 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
             </div>
           )}
 
-          <motion.div
-            animate={flipped ? { rotateY: 180 } : (card.isSecret && secretStep >= 1 && secretStep <= 2 ? { rotateY: [-3, 3, -3, 0] } : { rotateY: 0 })}
-            transition={flipped ? { duration: 0.5, ease: "easeInOut" } : { duration: 0.3, repeat: (card.isSecret && secretStep <= 2) ? Infinity : 0 }}
-            style={{ transformStyle: "preserve-3d", position: "relative", width: 220, height: 330 }}
-            onAnimationComplete={() => { if (flipped) handleRevealDone(); }}
-          >
-            {/* Face-down (CardBack) */}
-            <div style={{ position: "absolute", inset: 0, backfaceVisibility: "hidden" }}>
-              <CardBack width={220} height={330} borderRadius={14} />
-            </div>
-
-            {/* Face-up (card image) — flipped 180deg */}
+          {/* perspective wrapper + flip container */}
+          <div style={{ perspective: "1200px" }}>
             <motion.div
-              drag={revealReady ? "x" : false}
-              dragConstraints={{ left: -300, right: 300 }}
-              onDragEnd={revealReady ? handleSwipeAway : undefined}
-              onClick={revealReady ? onNext : undefined}
-              style={{
-                position: "absolute", inset: 0, backfaceVisibility: "hidden",
-                transform: "rotateY(180deg)",
-                cursor: revealReady ? "pointer" : "default",
-                touchAction: revealReady ? "none" : "auto",
-                x: revealReady ? dragX : 0,
-              }}
+              animate={{ rotateY: flipped ? 180 : 0 }}
+              transition={{ duration: 0.5, ease: "easeInOut" }}
+              style={{ transformStyle: "preserve-3d", position: "relative", width: 220, height: 330 }}
+              onAnimationComplete={() => { if (flipped) handleRevealDone(); }}
             >
-              {card.rarity === "RAINBOW" ? (
-                <div style={{ padding: 3, borderRadius: 16, background: "linear-gradient(135deg, #f00, #f80, #ff0, #0f0, #0bf, #00f, #f0f, #f00)", boxShadow: "0 0 30px rgba(255,255,255,0.5)" }}>
-                  <div style={{ borderRadius: 13, overflow: "hidden", width: 214, height: 324 }}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={card.imageUrl} alt={card.name} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+              {/* Back face — CardBack, faces camera at rotateY=0 */}
+              <div style={faceStyle}>
+                <CardBack width={220} height={330} borderRadius={14} />
+              </div>
+
+              {/* Front face — pre-rotated 180° with plain CSS, NO Framer Motion.
+                  Critical: do NOT use motion.div here or Framer Motion will override
+                  the transform and break the flip. */}
+              <div style={{ ...faceStyle, transform: "rotateY(180deg)" }}>
+                {card.rarity === "RAINBOW" ? (
+                  <div style={{ padding: 3, borderRadius: 16, width: "100%", height: "100%", background: "linear-gradient(135deg, #f00, #f80, #ff0, #0f0, #0bf, #00f, #f0f, #f00)", boxShadow: "0 0 30px rgba(255,255,255,0.5)" }}>
+                    <div style={{ borderRadius: 13, overflow: "hidden", width: "100%", height: "100%" }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={imgError ? "/brand/card-back.png" : card.imageUrl} alt={card.name} onError={() => setImgError(true)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <div style={{ width: 220, height: 330, borderRadius: 14, overflow: "hidden", border: `2.5px solid ${borderColor}`, boxShadow: `0 0 20px ${glowColor}, 0 8px 24px rgba(0,0,0,0.5)` }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={card.imageUrl} alt={card.name} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                </div>
-              )}
+                ) : (
+                  <div style={{ width: "100%", height: "100%", borderRadius: 14, overflow: "hidden", border: `2.5px solid ${borderColor}`, boxShadow: `0 0 20px ${glowColor}, 0 8px 24px rgba(0,0,0,0.5)` }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={imgError ? "/brand/card-back.png" : card.imageUrl} alt={card.name} onError={() => setImgError(true)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                  </div>
+                )}
 
-              {/* NEW badge */}
-              {revealReady && card.isNew && (
-                <div style={{ position: "absolute", top: -10, left: -8, background: "#f9232f", color: "#fff", fontSize: 11, fontWeight: 900, fontFamily: "var(--font-unbounded)", padding: "3px 8px", borderRadius: 100, boxShadow: "0 0 10px rgba(249,35,47,0.6)", letterSpacing: 1, zIndex: 2 }}>NEW</div>
-              )}
-
-              {/* Rarity badge */}
-              {revealReady && (
-                <div style={{ position: "absolute", top: -10, right: -8, background: "#0a1419", border: `1.5px solid ${borderColor}`, color: borderColor, fontSize: 10, fontWeight: 800, fontFamily: "var(--font-unbounded)", padding: "3px 8px", borderRadius: 100, letterSpacing: 0.5, zIndex: 2 }}>
-                  {card.rarity === "LEGENDAIRE" ? "LÉGENDAIRE" : RARITY_LABELS[rarity]?.toUpperCase() ?? card.rarity}
-                </div>
-              )}
+                {revealReady && card.isNew && (
+                  <div style={{ position: "absolute", top: -10, left: -8, background: "#f9232f", color: "#fff", fontSize: 11, fontWeight: 900, fontFamily: "var(--font-unbounded)", padding: "3px 8px", borderRadius: 100, boxShadow: "0 0 10px rgba(249,35,47,0.6)", letterSpacing: 1, zIndex: 2 }}>NEW</div>
+                )}
+                {revealReady && (
+                  <div style={{ position: "absolute", top: -10, right: -8, background: "#0a1419", border: `1.5px solid ${borderColor}`, color: borderColor, fontSize: 10, fontWeight: 800, fontFamily: "var(--font-unbounded)", padding: "3px 8px", borderRadius: 100, letterSpacing: 0.5, zIndex: 2 }}>
+                    {card.rarity === "LEGENDAIRE" ? "LÉGENDAIRE" : RARITY_LABELS[rarity]?.toUpperCase() ?? card.rarity}
+                  </div>
+                )}
+              </div>
             </motion.div>
-          </motion.div>
-        </div>
+          </div>
+        </motion.div>
       </div>
 
       {/* Rainbow unlock banner */}
@@ -468,21 +478,24 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
       {/* Bottom bar */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 20px 0" }}>
         {revealReady ? (
-          <button onClick={onNext} style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.65)", fontSize: 13, fontWeight: 700, fontFamily: "var(--font-inter)" }}>
+          <span style={{ color: "rgba(255,255,255,0.65)", fontSize: 13, fontWeight: 700 }}>
             {remaining > 0 ? "← Glisse ou touche →" : "Voir le récap"}
-          </button>
+          </span>
         ) : card.isSecret ? (
           <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 12, fontWeight: 600 }}>
             {secretStep < 3 ? `${secretStep}/3 · Touche pour accélérer` : "Touche pour révéler"}
           </span>
         ) : (
-          <span style={{ color: "rgba(255,255,255,0.4)", fontSize: 12, fontWeight: 600 }}>Touche la carte ↑</span>
+          <span style={{ color: "rgba(255,255,255,0.4)", fontSize: 12, fontWeight: 600 }}>Touche pour révéler</span>
         )}
-        <button onClick={onRevealAll} style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.3)", fontSize: 13, fontWeight: 700, fontFamily: "var(--font-inter)" }}>
+        <button
+          onClick={(e) => { e.stopPropagation(); onRevealAll(); }}
+          style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.3)", fontSize: 13, fontWeight: 700, fontFamily: "var(--font-inter)" }}
+        >
           Tout révéler &gt;&gt;
         </button>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
