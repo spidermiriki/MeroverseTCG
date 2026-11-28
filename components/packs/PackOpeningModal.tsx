@@ -321,14 +321,39 @@ function CardPileScreen({ cards, cardIndex, pileSlid, onPileSlide, onCardPulled,
           >
             <CardBack width={W} height={H} borderRadius={14} />
           </motion.div>
+
+          {/* Pulsing draw prompt — shown when pile is on the right, waiting for user */}
+          {pileSlid && (
+            <motion.p
+              animate={{ opacity: [0.35, 0.8, 0.35] }}
+              transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
+              style={{
+                position: "absolute",
+                bottom: -26,
+                left: "50%",
+                transform: "translateX(-50%)",
+                whiteSpace: "nowrap",
+                margin: 0,
+                color: "rgba(255,255,255,0.65)",
+                fontSize: 10,
+                fontWeight: 700,
+                letterSpacing: 2,
+                pointerEvents: "none",
+              }}
+            >
+              TOUCHE POUR PIOCHER
+            </motion.p>
+          )}
         </motion.div>
       </div>
 
       {/* Instructions */}
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, padding: "0 20px" }}>
-        <p style={{ color: "rgba(255,255,255,0.45)", fontSize: 12, fontWeight: 600, textAlign: "center" }}>
-          {!pileSlid ? "Touche la pile" : "← Tire ou touche la carte du dessus"}
-        </p>
+        {!pileSlid && (
+          <p style={{ color: "rgba(255,255,255,0.45)", fontSize: 12, fontWeight: 600, textAlign: "center" }}>
+            Touche la pile
+          </p>
+        )}
         <button onClick={onRevealAll} style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.3)", fontSize: 13, fontWeight: 700, fontFamily: "var(--font-inter)" }}>
           Tout révéler &gt;&gt;
         </button>
@@ -674,7 +699,6 @@ function RecapScreen({ cards, orbsEarned, onClose, onOpenAgain, soundEnabled }: 
 
 export function PackOpeningModal({ pack, energy, isFree, onClose, onOpenAgain, soundEnabled = true, mockFetch }: PackOpeningModalProps) {
   const [phase, dispatch] = useReducer(reducer, { tag: "ready" });
-  const autoRef = useRef(-1);
 
   // Block body scroll
   useEffect(() => {
@@ -682,15 +706,6 @@ export function PackOpeningModal({ pack, energy, isFree, onClose, onOpenAgain, s
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prev; };
   }, []);
-
-  // Auto-pull subsequent cards (cards 2-5) without user touch
-  useEffect(() => {
-    if (phase.tag !== "pile" || !phase.pileSlid || phase.cardIndex === 0) return;
-    if (autoRef.current === phase.cardIndex) return;
-    autoRef.current = phase.cardIndex;
-    const t = setTimeout(() => dispatch({ type: "CARD_PULLED" }), 300);
-    return () => clearTimeout(t);
-  }, [phase]);
 
   const openBooster = useCallback(async () => {
     dispatch({ type: "CUT" });

@@ -133,6 +133,22 @@ describe("transitions unitaires", () => {
     expect(s).toMatchObject({ tag: "pile", cardIndex: 1, pileSlid: true });
   });
 
+  it("après NEXT_CARD la pile attend un CARD_PULLED explicite — pas de tirage auto", () => {
+    const c = cards5();
+    // La pile revient avec pileSlid=true mais sans CARD_PULLED automatique
+    const afterNext = reducer(
+      { tag: "tension", cardIndex: 1, cards: c, orbsEarned: 0, taps: 1, flipped: true },
+      { type: "NEXT_CARD" }
+    );
+    expect(afterNext).toMatchObject({ tag: "pile", cardIndex: 2, pileSlid: true });
+    // Elle reste en "pile" jusqu'à ce que l'utilisateur touche — pas de transition automatique
+    const stillPile = reducer(afterNext, { type: "PILE_SLIDE" }); // already slid — ignored
+    expect(stillPile).toMatchObject({ tag: "pile", pileSlid: true });
+    // Seul CARD_PULLED passe en tension
+    const intoTension = reducer(afterNext, { type: "CARD_PULLED" });
+    expect(intoTension).toMatchObject({ tag: "tension", cardIndex: 2 });
+  });
+
   it("NEXT_CARD → recap sur la dernière carte", () => {
     const c = cards5();
     const s = reducer(
