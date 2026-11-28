@@ -1,4 +1,7 @@
 // Rarity weights for pack opening
+// Drop rates per card (total weight = 100.1):
+// COMMUN      ~59.94% | RARE ~24.98% | ÉPIQUE ~9.99% | MYTHIQUE ~3.996%
+// LÉGENDAIRE  ~0.4995% | CHROMATIQUE ~0.4995% | RAINBOW ~0.0999%
 export const RARITY_WEIGHTS = {
   COMMUN: 60,
   RARE: 25,
@@ -6,6 +9,7 @@ export const RARITY_WEIGHTS = {
   MYTHIQUE: 4,
   LEGENDAIRE: 0.5,
   CHROMATIQUE: 0.5,
+  RAINBOW: 0.1,
 } as const;
 
 export type Rarity = keyof typeof RARITY_WEIGHTS;
@@ -17,6 +21,7 @@ export const RARITY_COLORS: Record<Rarity, string> = {
   MYTHIQUE: "#f97316",
   LEGENDAIRE: "#eab308",
   CHROMATIQUE: "#ec4899",
+  RAINBOW: "#ffffff",
 };
 
 export const RARITY_LABELS: Record<Rarity, string> = {
@@ -26,6 +31,7 @@ export const RARITY_LABELS: Record<Rarity, string> = {
   MYTHIQUE: "Mythique",
   LEGENDAIRE: "Légendaire",
   CHROMATIQUE: "Chromatique",
+  RAINBOW: "Rainbow",
 };
 
 export function rollRarity(): Rarity {

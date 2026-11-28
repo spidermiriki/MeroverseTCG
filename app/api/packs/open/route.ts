@@ -55,12 +55,34 @@ export async function POST(req: NextRequest) {
     drawnCards.push(rarityCards[Math.floor(Math.random() * rarityCards.length)]);
   }
 
+  const ORB_VALUES: Record<string, number> = {
+    COMMUN: 5, RARE: 10, EPIQUE: 25, MYTHIQUE: 50, LEGENDAIRE: 100, CHROMATIQUE: 200, RAINBOW: 500,
+  };
+
+  const existingUserCards = await prisma.userCard.findMany({
+    where: { userId: user.id, cardId: { in: drawnCards.map((c) => c.id) } },
+    select: { cardId: true },
+  });
+  const ownedCardIds = new Set(existingUserCards.map((uc) => uc.cardId));
+
+  const tempOwned = new Set(ownedCardIds);
+  const isNewFlags: boolean[] = [];
+  let orbsEarned = 0;
+  for (const card of drawnCards) {
+    if (tempOwned.has(card.id)) {
+      isNewFlags.push(false);
+      orbsEarned += ORB_VALUES[card.rarity] ?? 5;
+    } else {
+      isNewFlags.push(true);
+      tempOwned.add(card.id);
+    }
+  }
+
   await prisma.$transaction(async (tx) => {
     if (isFree) {
       const actualEnergy = getAvailableEnergy(user.energyCount, user.lastEnergyTick);
       const elapsed = Date.now() - user.lastEnergyTick.getTime();
       const regenerated = Math.floor(elapsed / ENERGY_INTERVAL_MS);
-      // Store consumed state: spent 1, tick reset to now so next regen starts from here
       const remaining = Math.min(MAX_ENERGY, actualEnergy) - 1;
       await tx.user.update({
         where: { id: user.id },
@@ -76,6 +98,13 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (orbsEarned > 0) {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { orbs: { increment: orbsEarned } },
+      });
+    }
+
     for (const card of drawnCards) {
       await tx.userCard.upsert({
         where: { userId_cardId: { userId: user.id, cardId: card.id } },
@@ -85,5 +114,8 @@ export async function POST(req: NextRequest) {
     }
   });
 
-  return NextResponse.json({ cards: drawnCards });
+  return NextResponse.json({
+    cards: drawnCards.map((card, i) => ({ ...card, isNew: isNewFlags[i] })),
+    orbsEarned,
+  });
 }
