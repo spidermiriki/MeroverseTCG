@@ -119,6 +119,10 @@ NEXTAUTH_URL       # URL publique (ex: https://meroverse.vercel.app)
 - Ne jamais ajouter de mention Claude / "Generated with" dans les descriptions de PR.
 - Aucune attribution Claude nulle part — ni commits, ni PR, ni commentaires.
 
+## Documentation admin
+
+- Toute nouvelle fonctionnalité admin ou dev met à jour `docs/ADMIN.md` dans la même PR.
+
 ---
 
 ## Points d'attention
