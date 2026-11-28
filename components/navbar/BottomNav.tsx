@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShoppingBag, LayoutGrid, Home, Users, ArrowLeftRight } from "lucide-react";
+import { ShoppingBag, Layers, Home, Camera, ArrowLeftRight } from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/shop",       icon: ShoppingBag,   label: "Boutique"     },
-  { href: "/collection", icon: LayoutGrid,     label: "Collection"   },
+  { href: "/collection", icon: Layers,          label: "Collection"   },
   { href: "/home",       icon: Home,           label: "Accueil"      },
-  { href: "/group",      icon: Users,          label: "Groupe insta" },
+  { href: "/group",      icon: Camera,         label: "Groupe insta" },
   { href: "/exchange",   icon: ArrowLeftRight, label: "Échange"      },
 ];
 

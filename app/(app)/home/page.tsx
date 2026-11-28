@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Plus, MessageCircle, Gift, Settings, Clock } from "lucide-react";
+import { Plus, Mail, Gift, Settings, Clock } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { PackOpeningModal } from "@/components/packs/PackOpeningModal";
 import { getAvailableEnergy, getNextEnergyTime, MAX_ENERGY } from "@/lib/pack-odds";
@@ -45,10 +45,17 @@ export default function HomePage() {
   const [error, setError] = useState("");
   // Tick every second for live timer re-render
   const [, setNow] = useState(() => new Date());
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (videoRef.current && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      videoRef.current.pause();
+    }
   }, []);
 
   const fetchData = useCallback(async () => {
@@ -133,7 +140,7 @@ export default function HomePage() {
               style={{ backdropFilter: "blur(7px)", background: "rgba(18,33,41,0.78)", border: "1px solid #223944" }}
               className="size-11 rounded-[22px] flex items-center justify-center"
             >
-              <MessageCircle size={20} className="text-mv-muted" />
+              <Mail size={20} className="text-mv-muted" />
             </div>
           </Link>
           <Link href="/gifts">
@@ -168,7 +175,40 @@ export default function HomePage() {
       </h1>
 
       {/* Vitrine booster */}
-      <div className="flex-1 flex flex-col items-center justify-between pt-[22px] pb-4 px-4">
+      <div
+        className="flex-1 flex flex-col overflow-hidden rounded-[20px] relative border"
+        style={{ borderColor: "#22394a" }}
+      >
+        {/* Fond de secours (visible si vidéo absente ou en cours de chargement) */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background: "radial-gradient(ellipse at 100% 0%, rgba(249,35,47,0.45) 0%, transparent 55%), #122129",
+          }}
+        />
+
+        {/* Vidéo de fond (paused automatiquement si prefers-reduced-motion) */}
+        <video
+          ref={videoRef}
+          className="absolute inset-0 w-full h-full object-cover"
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          poster="/brand/vitrine-poster.jpg"
+        >
+          <source src="/brand/vitrine.mp4" type="video/mp4" />
+        </video>
+
+        {/* Voile sombre — plus opaque en bas pour lisibilité des pastilles */}
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{ background: "linear-gradient(to bottom, rgba(0,0,0,0.05) 30%, rgba(0,0,0,0.55) 100%)" }}
+        />
+
+        {/* Contenu — relatif z-10, au-dessus de la vidéo */}
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-between pt-[22px] pb-4 px-4">
         {/* Booster cliquable avec lueurs relatives */}
         <div className="flex-1 flex items-center justify-center">
           {pack ? (
@@ -265,7 +305,8 @@ export default function HomePage() {
             <span className="font-extrabold text-[11px] text-[#1d3545]">{ownedCount}</span>
           </div>
         </div>
-      </div>
+        </div>{/* fin content z-10 */}
+      </div>{/* fin vitrine panel */}
 
       {drawnCards && (
         <PackOpeningModal cards={drawnCards} onClose={() => setDrawnCards(null)} />
