@@ -113,8 +113,13 @@ export default function HomePage() {
 
         {/* Avatar centré */}
         <div className="flex flex-col items-center gap-[6px]">
-          <div style={{ border: "3px solid #ea4316", borderRadius: 32 }} className="size-16 overflow-hidden relative">
-            <Avatar src={userData?.avatarUrl} name={userData?.username} size="lg" className="border-0" />
+          <div
+            className="size-16 rounded-full p-[3px]"
+            style={{ background: "linear-gradient(135deg, #ea4316, #f9232f)" }}
+          >
+            <div className="size-full rounded-full overflow-hidden">
+              <Avatar src={userData?.avatarUrl} name={userData?.username} size="lg" className="border-0 w-full h-full" />
+            </div>
           </div>
           <span className="font-inter font-semibold text-[11px] text-mv-muted">
             {userData ? `${userData.username} lv.${userData.level}` : "—"}
@@ -163,23 +168,9 @@ export default function HomePage() {
       </h1>
 
       {/* Vitrine booster */}
-      <div className="flex-1 flex flex-col items-center justify-between overflow-hidden rounded-[20px] pt-[22px] pb-4 px-4 relative">
-        {/* Lueurs bicolores */}
-        <div className="absolute inset-0 overflow-hidden rounded-[20px] pointer-events-none">
-          <div style={{ position: "absolute", background: "rgba(234,67,22,0.9)", filter: "blur(11px)", width: 113, height: 344, top: 82, left: -10, borderRadius: 16 }} />
-          <div style={{ position: "absolute", background: "rgba(109,220,253,0.85)", filter: "blur(11px)", width: 113, height: 344, top: 82, left: 92, borderRadius: 16 }} />
-          <div style={{ position: "absolute", width: 205, height: 295, left: -107, top: 106 }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/halo-noir-orange.svg" alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-          </div>
-          <div style={{ position: "absolute", width: 205, height: 295, left: 98, top: 106 }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/halo-blanc-cyan.svg" alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-          </div>
-        </div>
-
-        {/* Booster (cliquable) */}
-        <div className="flex-1 flex items-center justify-center relative z-10">
+      <div className="flex-1 flex flex-col items-center justify-between pt-[22px] pb-4 px-4">
+        {/* Booster cliquable avec lueurs relatives */}
+        <div className="flex-1 flex items-center justify-center">
           {pack ? (
             <motion.div
               animate={{ y: [0, -8, 0] }}
@@ -187,20 +178,43 @@ export default function HomePage() {
               onClick={openPack}
               className={cn("cursor-pointer select-none", loading && "opacity-60 pointer-events-none")}
             >
-              <div
-                className="relative overflow-hidden"
-                style={{
-                  width: 195, height: 328, borderRadius: 8,
+              <div style={{ position: "relative", width: 195, height: 328 }}>
+                {/* Lueurs — derrière le booster, pointer-events none */}
+                <div style={{ position: "absolute", inset: 0, overflow: "visible", pointerEvents: "none" }}>
+                  {/* Lueur orange gauche : 58 % × 105 %, left −5 %, centré vert */}
+                  <div style={{
+                    position: "absolute", width: "58%", height: "105%",
+                    left: "-5%", top: "-2.5%",
+                    background: "rgba(234,67,22,0.9)", filter: "blur(11px)", borderRadius: 16,
+                  }} />
+                  {/* Lueur cyan droite : même dimensions, right −5 % */}
+                  <div style={{
+                    position: "absolute", width: "58%", height: "105%",
+                    right: "-5%", top: "-2.5%",
+                    background: "rgba(109,220,253,0.85)", filter: "blur(11px)", borderRadius: 16,
+                  }} />
+                  {/* Halo orange ellipse gauche : 105 % × 90 %, left −55 % */}
+                  <div style={{
+                    position: "absolute", width: "105%", height: "90%",
+                    left: "-55%", top: "5%",
+                    background: "rgba(234,67,22,0.35)", filter: "blur(30px)", borderRadius: "50%",
+                  }} />
+                  {/* Halo cyan ellipse droite : 105 % × 90 %, right −55 % */}
+                  <div style={{
+                    position: "absolute", width: "105%", height: "90%",
+                    right: "-55%", top: "5%",
+                    background: "rgba(109,220,253,0.32)", filter: "blur(30px)", borderRadius: "50%",
+                  }} />
+                </div>
+                {/* Booster image — au-dessus des lueurs */}
+                <div style={{
+                  position: "relative", zIndex: 1,
+                  width: 195, height: 328, borderRadius: 8, overflow: "hidden",
                   boxShadow: "0 0 10px rgba(255,255,255,0.35), 0 14px 24px rgba(0,0,0,0.45)",
-                }}
-              >
-                {/* Use img for jfif support */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={pack.imageUrl}
-                  alt={pack.name}
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                />
+                }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={pack.imageUrl} alt={pack.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                </div>
               </div>
             </motion.div>
           ) : (
@@ -209,36 +223,39 @@ export default function HomePage() {
         </div>
 
         {error && (
-          <p className="text-xs text-red-400 text-center mb-2 z-10 relative">{error}</p>
+          <p className="text-xs text-red-400 text-center mb-2">{error}</p>
         )}
 
-        {/* Minuteurs */}
-        <div className="flex items-center gap-2 w-full z-10 shrink-0 relative">
-          {/* Énergie */}
+        {/* Minuteurs — toujours 3 éléments */}
+        <div className="flex items-center gap-2 w-full shrink-0">
+          {/* Pastille énergie */}
           <div
             className="flex-1 flex items-center justify-center gap-[6px] px-[10px] py-[9px] rounded-full"
             style={{ background: "rgba(24,43,52,0.78)", backdropFilter: "blur(7px)" }}
           >
-            <div style={{ boxShadow: "0 0 6px rgba(109,220,253,0.7)" }}>
-              <Image src="/brand/eclair.png" alt="" width={12} height={19} className="object-contain" />
-            </div>
+            <Image
+              src="/brand/eclair.png"
+              alt=""
+              width={12}
+              height={19}
+              className="object-contain shrink-0"
+              style={{ filter: "drop-shadow(0 0 3px rgba(109,220,253,0.7))" }}
+            />
             <span className="font-inter font-semibold text-[11px] text-mv-text whitespace-nowrap">
-              {isMaxEnergy ? "Énergie au max" : `Énergie ${energy}/${MAX_ENERGY}`}
+              {`Énergie ${energy}/${MAX_ENERGY}`}
             </span>
           </div>
 
-          {/* Recharge (masqué si max énergie) */}
-          {!isMaxEnergy && nextEnergyTime && (
-            <div
-              className="flex-1 flex items-center justify-center gap-[6px] px-[10px] py-[9px] rounded-full"
-              style={{ background: "rgba(24,43,52,0.78)", backdropFilter: "blur(7px)" }}
-            >
-              <Clock size={14} className="text-mv-muted shrink-0" />
-              <span className="font-inter font-semibold text-[11px] text-mv-text whitespace-nowrap">
-                {formatEnergyTimer(nextEnergyTime)}
-              </span>
-            </div>
-          )}
+          {/* Pastille recharge / max (toujours visible) */}
+          <div
+            className="flex-1 flex items-center justify-center gap-[6px] px-[10px] py-[9px] rounded-full"
+            style={{ background: "rgba(24,43,52,0.78)", backdropFilter: "blur(7px)" }}
+          >
+            <Clock size={14} style={{ color: "#6ddcfd" }} className="shrink-0" />
+            <span className="font-inter font-semibold text-[11px] text-mv-text whitespace-nowrap">
+              {isMaxEnergy ? "Énergie au max" : nextEnergyTime ? formatEnergyTimer(nextEnergyTime) : "—"}
+            </span>
+          </div>
 
           {/* Badge collection */}
           <div
