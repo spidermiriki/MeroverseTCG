@@ -1,14 +1,14 @@
 // Rarity weights for pack opening
-// Drop rates per card (total weight = 100.1):
-// COMMUN      ~59.94% | RARE ~24.98% | ÉPIQUE ~9.99% | MYTHIQUE ~3.996%
-// LÉGENDAIRE  ~0.4995% | CHROMATIQUE ~0.4995% | RAINBOW ~0.0999%
+// Drop rates per card (total weight = 100.0):
+// COMMUN 58% | RARE 25% | ÉPIQUE 11% | MYTHIQUE 4.5%
+// LÉGENDAIRE 1% | CHROMATIQUE 0.4% | RAINBOW 0.1%
 export const RARITY_WEIGHTS = {
-  COMMUN: 60,
+  COMMUN: 58,
   RARE: 25,
-  EPIQUE: 10,
-  MYTHIQUE: 4,
-  LEGENDAIRE: 0.5,
-  CHROMATIQUE: 0.5,
+  EPIQUE: 11,
+  MYTHIQUE: 4.5,
+  LEGENDAIRE: 1,
+  CHROMATIQUE: 0.4,
   RAINBOW: 0.1,
 } as const;
 

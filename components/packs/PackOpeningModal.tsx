@@ -29,6 +29,8 @@ interface PackOpeningModalProps {
   isFree: boolean;
   onClose: () => void;
   onOpenAgain: () => void;
+  // Si fourni, remplace l'appel à /api/packs/open (mode preview/dev sans écriture en base)
+  mockFetch?: () => Promise<{ cards: DrawnCard[]; orbsEarned: number }>;
 }
 
 type Phase =
@@ -799,7 +801,7 @@ function RecapCard({ card, delay }: { card: DrawnCard; delay: number }) {
 
 // ─── Orchestrator ─────────────────────────────────────────────────────────────
 
-export function PackOpeningModal({ pack, energy, isFree, onClose, onOpenAgain }: PackOpeningModalProps) {
+export function PackOpeningModal({ pack, energy, isFree, onClose, onOpenAgain, mockFetch }: PackOpeningModalProps) {
   const [phase, setPhase] = useState<Phase>({ tag: "ready" });
 
   const goToCard = useCallback((index: number, cards: DrawnCard[], orbsEarned: number) => {
@@ -808,6 +810,8 @@ export function PackOpeningModal({ pack, energy, isFree, onClose, onOpenAgain }:
       return;
     }
     const card = cards[index];
+    // L'annonce secrète (WTF ?!) se déclenche sur card.isSecret (#033-#045),
+    // pas sur la rareté. La lueur en étape 2 utilise card.rarity.
     if (card.isSecret) {
       setPhase({ tag: "secret", step: 1, cardIndex: index, cards, orbsEarned });
     } else {
@@ -818,23 +822,31 @@ export function PackOpeningModal({ pack, energy, isFree, onClose, onOpenAgain }:
   const openBooster = useCallback(async () => {
     setPhase({ tag: "opening" });
     try {
-      const res = await fetch("/api/packs/open", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ packId: pack.id, isFree }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setPhase({ tag: "ready" });
-        return;
+      let cards: DrawnCard[];
+      let orbsEarned: number;
+      if (mockFetch) {
+        const data = await mockFetch();
+        cards = data.cards;
+        orbsEarned = data.orbsEarned;
+      } else {
+        const res = await fetch("/api/packs/open", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ packId: pack.id, isFree }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setPhase({ tag: "ready" });
+          return;
+        }
+        cards = data.cards;
+        orbsEarned = data.orbsEarned ?? 0;
       }
-      const cards: DrawnCard[] = data.cards;
-      const orbsEarned: number = data.orbsEarned ?? 0;
       goToCard(0, cards, orbsEarned);
     } catch {
       setPhase({ tag: "ready" });
     }
-  }, [pack.id, isFree, goToCard]);
+  }, [pack.id, isFree, goToCard, mockFetch]);
 
   const goToNextCard = () => {
     if (phase.tag !== "reveal") return;
