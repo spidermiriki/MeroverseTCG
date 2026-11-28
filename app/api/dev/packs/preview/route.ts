@@ -4,7 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { rollRarity } from "@/lib/pack-odds";
 
-type Scenario = "normal" | "legendaire" | "chromatique" | "secret" | "rainbow" | "doublons";
+type Scenario = "normal" | "mythique" | "legendaire" | "chromatique" | "secret" | "rainbow" | "doublons";
 
 const ORB_VALUES: Record<string, number> = {
   COMMUN: 5, RARE: 10, EPIQUE: 25, MYTHIQUE: 50, LEGENDAIRE: 100, CHROMATIQUE: 200, RAINBOW: 500,
@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
   const rainbow = allCards.find((c) => c.rarity === "RAINBOW");
   const legendaires = byRarity["LEGENDAIRE"] ?? [];
   const chromatiques = byRarity["CHROMATIQUE"] ?? [];
+  const mythiques = byRarity["MYTHIQUE"] ?? [];
 
   const pick = (arr: typeof allCards) => arr[Math.floor(Math.random() * arr.length)];
   const pickNormal = () => {
@@ -42,7 +43,13 @@ export async function GET(req: NextRequest) {
 
   let drawn: (typeof allCards[0] & { isNew: boolean })[] = [];
 
-  if (scenario === "legendaire") {
+  if (scenario === "mythique") {
+    const star = mythiques.length > 0 ? { ...pick(mythiques), isSecret: false } : pickNormal();
+    drawn = [
+      { ...star, isNew: true },
+      ...Array.from({ length: 4 }, () => ({ ...pickNormal(), isNew: true })),
+    ];
+  } else if (scenario === "legendaire") {
     // Force isSecret: false to test the special legendary reveal (not the WTF announcement)
     const star = legendaires.length > 0 ? { ...pick(legendaires), isSecret: false } : pickNormal();
     drawn = [

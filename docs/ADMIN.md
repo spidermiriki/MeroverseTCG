@@ -115,6 +115,8 @@ Les emplacements sont réservés dans `public/sounds/`. Dépose les fichiers MP3
 | `new-card.mp3` | Apparition du badge NEW | 0,3–0,5 s | 30 Ko |
 | `orbs.mp3` | Gain d'orbes dans le récap | 0,5–1 s | 50 Ko |
 | `tap.mp3` | Petit clic sur les boutons | 0,1–0,2 s | 15 Ko |
+| `tension-1.mp3` | 1ʳᵉ montée en tension (Mythique 1er toucher, Légendaire/Chroma/Rainbow 1er toucher) | 0,3–0,6 s | 30 Ko |
+| `tension-2.mp3` | 2ᵉ montée en tension (Légendaire/Chroma/Rainbow 2ᵉ toucher avant retournement) | 0,5–1 s | 50 Ko |
 
 > Si un fichier est absent, le son est silencieux (pas d'erreur). Le réglage « Son » dans les paramètres utilisateur (`soundEnabled`) désactive tous les sons.
 

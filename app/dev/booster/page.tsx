@@ -3,15 +3,16 @@
 import { useState } from "react";
 import { PackOpeningModal } from "@/components/packs/PackOpeningModal";
 
-type Scenario = "normal" | "legendaire" | "chromatique" | "secret" | "rainbow" | "doublons";
+type Scenario = "normal" | "mythique" | "legendaire" | "chromatique" | "secret" | "rainbow" | "doublons";
 
 const SCENARIOS: { key: Scenario; label: string; description: string }[] = [
-  { key: "normal",      label: "Tirage normal",           description: "5 cartes aléatoires" },
-  { key: "legendaire",  label: "Avec Légendaire",         description: "1 Légendaire garanti en 1ʳᵉ position" },
-  { key: "chromatique", label: "Avec Chromatique",        description: "1 Chromatique garanti (pure-art)" },
-  { key: "secret",      label: "Avec carte secrète",      description: "1 carte isSecret → annonce WTF ?!" },
-  { key: "rainbow",     label: "Avec Rainbow #038",       description: "Tunay — unique, bannière unlock" },
-  { key: "doublons",    label: "Avec doublons",           description: "4 doublons → voir les badges +X 🟢" },
+  { key: "normal",      label: "Tirage normal",           description: "5 cartes aléatoires — 1 toucher" },
+  { key: "mythique",    label: "Avec Mythique",           description: "2 touchers → aura orange" },
+  { key: "legendaire",  label: "Avec Légendaire",         description: "3 touchers → aura blanche → dorée → rayons" },
+  { key: "chromatique", label: "Avec Chromatique",        description: "3 touchers → aura blanche → rose → rayons" },
+  { key: "secret",      label: "Avec carte secrète",      description: "3 touchers → WTF ?! + rayons" },
+  { key: "rainbow",     label: "Avec Rainbow #038",       description: "3 touchers → arc-en-ciel + bannière unlock" },
+  { key: "doublons",    label: "Avec doublons",           description: "4 doublons → badges +X 🟢 dans le récap" },
 ];
 
 const MOCK_PACK = {

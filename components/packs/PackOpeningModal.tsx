@@ -1,21 +1,24 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useReducer, useEffect, useRef, useState, useCallback } from "react";
 import { motion, AnimatePresence, useMotionValue, PanInfo } from "framer-motion";
 import { X, Zap } from "lucide-react";
 import { RARITY_LABELS, type Rarity } from "@/lib/pack-odds";
 import { CardBack } from "./CardBack";
-import { play, startRumble, stopRumble, unlockSounds, RARITY_REVEAL_SOUND } from "@/lib/sounds";
+import {
+  reducer,
+  getTensionSteps,
+  type DrawnCard,
+} from "@/lib/pack-opening-reducer";
+import {
+  play,
+  startRumble,
+  stopRumble,
+  unlockSounds,
+  RARITY_REVEAL_SOUND,
+} from "@/lib/sounds";
 
-interface DrawnCard {
-  id: string;
-  number: number;
-  name: string;
-  rarity: string;
-  imageUrl: string;
-  isSecret: boolean;
-  isNew: boolean;
-}
+// ─── Types ────────────────────────────────────────────────────────────────────
 
 interface Pack {
   id: string;
@@ -35,12 +38,7 @@ interface PackOpeningModalProps {
   mockFetch?: () => Promise<{ cards: DrawnCard[]; orbsEarned: number }>;
 }
 
-type Phase =
-  | { tag: "ready" }
-  | { tag: "opening" }
-  | { tag: "pile"; cardIndex: number; cards: DrawnCard[]; orbsEarned: number }
-  | { tag: "suspense"; cardIndex: number; cards: DrawnCard[]; orbsEarned: number }
-  | { tag: "recap"; cards: DrawnCard[]; orbsEarned: number };
+// ─── Constants ────────────────────────────────────────────────────────────────
 
 const ORB_VALUES: Record<string, number> = {
   COMMUN: 5, RARE: 10, EPIQUE: 25, MYTHIQUE: 50, LEGENDAIRE: 100, CHROMATIQUE: 200, RAINBOW: 500,
@@ -66,7 +64,19 @@ const RARITY_BORDER: Record<string, string> = {
   RAINBOW: "#ffffff",
 };
 
-const SPECIAL_RARITIES = new Set(["LEGENDAIRE", "CHROMATIQUE", "RAINBOW"]);
+// Rarity-specific aura color (taps ≥ 2 for 3-step, taps = 1 for 2-step)
+const RARITY_AURA: Record<string, string> = {
+  MYTHIQUE: "radial-gradient(ellipse at center, rgba(249,115,22,0.6) 0%, transparent 65%)",
+  LEGENDAIRE: "radial-gradient(ellipse at center, rgba(234,179,8,0.7) 0%, rgba(234,179,8,0.3) 40%, transparent 70%)",
+  CHROMATIQUE: "radial-gradient(ellipse at center, rgba(236,72,153,0.7) 0%, rgba(168,85,247,0.4) 40%, transparent 70%)",
+  RAINBOW: "conic-gradient(from 0deg, #f00 0%, #f80 15%, #ff0 30%, #0f0 45%, #0bf 60%, #00f 75%, #f0f 90%, #f00 100%)",
+};
+
+function vibrate(pattern: number | number[]) {
+  if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+    try { navigator.vibrate(pattern); } catch {}
+  }
+}
 
 function getSpecialTitleStyle(rarity: string): React.CSSProperties {
   if (rarity === "LEGENDAIRE") return { background: "linear-gradient(135deg, #fde68a, #eab308, #f59e0b)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" };
@@ -74,11 +84,76 @@ function getSpecialTitleStyle(rarity: string): React.CSSProperties {
   return { background: "linear-gradient(90deg, #f00, #f80, #ff0, #0f0, #0bf, #00f, #f0f)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" };
 }
 
-function getSpecialBg(rarity: string): string {
-  if (rarity === "LEGENDAIRE") return "radial-gradient(ellipse at center, rgba(234,179,8,0.2) 0%, transparent 65%)";
-  if (rarity === "CHROMATIQUE") return "radial-gradient(ellipse at 50% 60%, rgba(236,72,153,0.4) 0%, rgba(168,85,247,0.2) 40%, transparent 70%)";
-  return "radial-gradient(ellipse at center, rgba(150,100,255,0.2) 0%, rgba(255,100,0,0.1) 50%, transparent 70%)";
+// ─── Light Rays Effect (LEGENDAIRE / CHROMATIQUE / RAINBOW) ───────────────────
+
+function LightRaysEffect({ rarity }: { rarity: string }) {
+  const isRainbow = rarity === "RAINBOW";
+  const rayColor = rarity === "LEGENDAIRE" ? "#fbbf24" : rarity === "CHROMATIQUE" ? "#f472b6" : "#ffffff";
+
+  return (
+    <div style={{ position: "absolute", inset: "-90px", pointerEvents: "none", zIndex: 0, overflow: "hidden" }}>
+      {/* Rotating rays */}
+      <motion.div
+        animate={{ rotate: 360 }}
+        transition={{ duration: 12, repeat: Infinity, ease: "linear" }}
+        style={{ position: "absolute", inset: 0 }}
+      >
+        <svg viewBox="0 0 400 400" style={{ width: "100%", height: "100%", position: "absolute" }}>
+          {Array.from({ length: 16 }).map((_, i) => {
+            const angle = (i * 22.5 * Math.PI) / 180;
+            const r1 = 50;
+            const r2 = i % 2 === 0 ? 190 : 130;
+            const x1 = 200 + Math.cos(angle) * r1;
+            const y1 = 200 + Math.sin(angle) * r1;
+            const x2 = 200 + Math.cos(angle) * r2;
+            const y2 = 200 + Math.sin(angle) * r2;
+            const c = isRainbow ? `hsl(${i * 22.5}, 100%, 65%)` : rayColor;
+            const opacity = i % 2 === 0 ? 0.6 : 0.3;
+            const w = i % 4 === 0 ? 3 : 1.5;
+            return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={c} strokeWidth={w} strokeOpacity={opacity} />;
+          })}
+        </svg>
+      </motion.div>
+
+      {/* Halo */}
+      <div style={{
+        position: "absolute", inset: "15%", borderRadius: "50%",
+        background: isRainbow
+          ? "conic-gradient(#f00, #f80, #ff0, #0f0, #0bf, #00f, #f0f, #f00)"
+          : `radial-gradient(ellipse at center, ${rayColor}55 0%, ${rayColor}22 50%, transparent 70%)`,
+        filter: "blur(24px)",
+        opacity: isRainbow ? 0.35 : 0.9,
+      }} />
+
+      {/* Sparkles */}
+      {Array.from({ length: 12 }).map((_, i) => {
+        const angle = (i * 30 * Math.PI) / 180;
+        const radius = 90 + (i % 3) * 25;
+        const size = i % 3 === 0 ? 6 : 4;
+        const sc = isRainbow ? `hsl(${i * 30}, 100%, 70%)` : rayColor;
+        return (
+          <motion.div
+            key={i}
+            animate={{ opacity: [0, 1, 0], scale: [0, 1.5, 0] }}
+            transition={{ duration: 1.1 + (i % 3) * 0.4, repeat: Infinity, delay: i * 0.1 }}
+            style={{
+              position: "absolute",
+              left: `calc(50% + ${Math.cos(angle) * radius * 0.52}px)`,
+              top: `calc(50% + ${Math.sin(angle) * radius * 0.52}px)`,
+              width: size, height: size,
+              borderRadius: "50%",
+              background: sc,
+              transform: "translate(-50%, -50%)",
+              boxShadow: `0 0 ${size * 2}px ${sc}`,
+            }}
+          />
+        );
+      })}
+    </div>
+  );
 }
+
+// ─── Progress Dots ─────────────────────────────────────────────────────────────
 
 function ProgressDots({ total, current }: { total: number; current: number }) {
   return (
@@ -98,17 +173,15 @@ function BoosterCutScreen({ pack, energy, onCut, onClose }: {
   const boosterRef = useRef<HTMLDivElement>(null);
   const [cutting, setCutting] = useState(false);
   const [cutY, setCutY] = useState(0);
-  const [progress, setProgress] = useState(0); // 0–1
+  const [progress, setProgress] = useState(0);
   const [torn, setTorn] = useState(false);
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (!boosterRef.current) return;
     const rect = boosterRef.current.getBoundingClientRect();
     const relY = e.clientY - rect.top;
-    if (relY > rect.height * 0.3) return; // only top 30%
-    setCutting(true);
-    setCutY(relY);
-    setProgress(0);
+    if (relY > rect.height * 0.3) return;
+    setCutting(true); setCutY(relY); setProgress(0);
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
   };
 
@@ -117,19 +190,10 @@ function BoosterCutScreen({ pack, energy, onCut, onClose }: {
     const rect = boosterRef.current.getBoundingClientRect();
     const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     setProgress(relX);
-    if (relX >= 0.85 && !torn) {
-      setTorn(true);
-      setCutting(false);
-      onCut();
-    }
+    if (relX >= 0.85 && !torn) { setTorn(true); setCutting(false); onCut(); }
   };
 
-  const handlePointerUp = () => {
-    if (!torn) {
-      setCutting(false);
-      setProgress(0);
-    }
-  };
+  const handlePointerUp = () => { if (!torn) { setCutting(false); setProgress(0); } };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", paddingTop: 20, paddingBottom: 32 }}>
@@ -150,27 +214,16 @@ function BoosterCutScreen({ pack, energy, onCut, onClose }: {
           transition={torn ? { duration: 0.4 } : { duration: 4, repeat: Infinity, ease: "easeInOut" }}
           style={{ position: "relative", width: 220, height: 330 }}
         >
-          <div
-            ref={boosterRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            style={{ position: "relative", width: "100%", height: "100%", touchAction: "none", cursor: "crosshair" }}
-          >
-            {/* Glow behind */}
+          <div ref={boosterRef} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp}
+            style={{ position: "relative", width: "100%", height: "100%", touchAction: "none", cursor: "crosshair" }}>
             <div style={{ position: "absolute", inset: "-20%", background: "radial-gradient(ellipse at center, rgba(234,67,22,0.3) 0%, rgba(109,220,253,0.2) 50%, transparent 70%)", filter: "blur(20px)", borderRadius: "50%" }} />
             <div style={{ position: "relative", zIndex: 1, width: "100%", height: "100%", borderRadius: 12, overflow: "hidden", boxShadow: "0 0 20px rgba(255,255,255,0.2), 0 16px 32px rgba(0,0,0,0.5)" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={pack.imageUrl} alt={pack.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
             </div>
-
-            {/* Cut guide line */}
             <div style={{ position: "absolute", top: "15%", left: 8, right: 8, height: 1, background: "rgba(109,220,253,0.25)", borderRadius: 1, pointerEvents: "none" }}>
-              {/* Dashes */}
               <div style={{ position: "absolute", inset: 0, backgroundImage: "repeating-linear-gradient(to right, rgba(109,220,253,0.4) 0px, rgba(109,220,253,0.4) 6px, transparent 6px, transparent 12px)" }} />
             </div>
-
-            {/* Luminous trail */}
             {cutting && progress > 0 && (
               <div style={{ position: "absolute", top: `${(cutY / 330) * 100}%`, left: 8, width: `calc(${progress * 100}% - 16px)`, height: 2, background: "linear-gradient(to right, rgba(109,220,253,0.6), #fff)", boxShadow: "0 0 8px rgba(109,220,253,0.9)", pointerEvents: "none", borderRadius: 1 }} />
             )}
@@ -202,61 +255,81 @@ function OpeningScreen() {
 
 // ─── Card Pile Screen ──────────────────────────────────────────────────────────
 
-function CardPileScreen({ cards, cardIndex, onCardPulled, onRevealAll }: {
-  cards: DrawnCard[]; cardIndex: number; onCardPulled: () => void; onRevealAll: () => void;
+function CardPileScreen({ cards, cardIndex, pileSlid, onPileSlide, onCardPulled, onRevealAll }: {
+  cards: DrawnCard[]; cardIndex: number; pileSlid: boolean;
+  onPileSlide: () => void; onCardPulled: () => void; onRevealAll: () => void;
 }) {
   const remaining = cards.length - cardIndex;
-  const dragY = useMotionValue(0);
+  const topCardDragX = useMotionValue(0);
 
   const handleDragEnd = (_: unknown, info: PanInfo) => {
-    if (info.offset.y < -70 || info.velocity.y < -400) {
+    if (info.offset.x < -80 || info.velocity.x < -400) {
       onCardPulled();
     } else {
-      dragY.set(0);
+      topCardDragX.set(0);
     }
   };
 
+  const W = 220;
+  const H = 330;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", paddingTop: 20, paddingBottom: 32 }}>
-      <div style={{ display: "flex", justifyContent: "center", padding: "12px 0 20px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "12px 0 8px" }}>
         <ProgressDots total={cards.length} current={cardIndex} />
       </div>
-      <p style={{ textAlign: "center", color: "rgba(255,255,255,0.5)", fontSize: 12, fontWeight: 700, letterSpacing: 1, marginBottom: 4 }}>
-        Carte {cardIndex + 1} / {cards.length}
-      </p>
 
-      <div style={{ flex: 1, display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: 48 }}>
-        <div style={{ position: "relative", width: 180, height: 270 }}>
-          {/* Stack layers */}
-          {Array.from({ length: Math.min(remaining - 1, 2) }).map((_, i) => (
+      {/* Pile — slides from center to right on first touch */}
+      <div style={{ flex: 1, position: "relative" }}>
+        <motion.div
+          animate={{ x: pileSlid ? 95 : 0 }}
+          initial={false}
+          transition={{ type: "spring", stiffness: 350, damping: 28 }}
+          style={{
+            position: "absolute",
+            left: "50%",
+            top: "50%",
+            marginLeft: -(W / 2),
+            marginTop: -(H / 2),
+            width: W,
+            height: H,
+            cursor: !pileSlid ? "pointer" : "default",
+          }}
+          onClick={!pileSlid ? onPileSlide : undefined}
+        >
+          {/* Depth layers — fan to lower-left as the stack goes deeper */}
+          {Array.from({ length: Math.min(remaining - 1, 3) }).map((_, i) => (
             <div key={i} style={{
-              position: "absolute", width: 180, height: 270, borderRadius: 12,
-              background: "linear-gradient(135deg, #122129, #0a1419)", border: "1.5px solid #22394a",
-              transform: `translateX(${(i + 1) * 5}px) translateY(${(i + 1) * -4}px) rotate(${(i + 1) * 2}deg)`,
-              zIndex: -1 - i,
+              position: "absolute", width: W, height: H, borderRadius: 14,
+              background: "linear-gradient(135deg, #122129, #0a1419)",
+              border: "1.5px solid #22394a",
+              transform: `translateX(${-(i + 1) * 5}px) translateY(${(i + 1) * 5}px) rotate(${-(i + 1) * 1.5}deg)`,
+              zIndex: remaining - i - 2,
+              boxShadow: `${(i + 1) * 3}px ${(i + 1) * 3}px ${(i + 1) * 8}px rgba(0,0,0,0.5)`,
             }} />
           ))}
 
-          {/* Top card — draggable up or tappable */}
+          {/* Top card */}
           <motion.div
-            drag="y"
-            dragConstraints={{ top: -400, bottom: 0 }}
+            drag={pileSlid ? "x" : false}
+            dragConstraints={{ left: -400, right: 0 }}
             dragElastic={0.15}
-            onDragEnd={handleDragEnd}
-            style={{ y: dragY, cursor: "grab", touchAction: "none", zIndex: 2 }}
-            whileTap={{ cursor: "grabbing", scale: 1.02 }}
-            onClick={onCardPulled}
+            style={{ x: pileSlid ? topCardDragX : undefined, position: "absolute", zIndex: remaining, touchAction: "none" }}
+            onDragEnd={pileSlid ? handleDragEnd : undefined}
+            onClick={pileSlid ? onCardPulled : undefined}
+            whileTap={pileSlid ? { scale: 1.03 } : undefined}
           >
-            <CardBack width={180} height={270} borderRadius={12} />
+            <CardBack width={W} height={H} borderRadius={14} />
           </motion.div>
-        </div>
+        </motion.div>
       </div>
 
+      {/* Instructions */}
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, padding: "0 20px" }}>
-        <p style={{ color: "rgba(255,255,255,0.4)", fontSize: 12, fontWeight: 600 }}>
-          Glisse vers le haut ou touche ↑
+        <p style={{ color: "rgba(255,255,255,0.45)", fontSize: 12, fontWeight: 600, textAlign: "center" }}>
+          {!pileSlid ? "Touche la pile" : "← Tire ou touche la carte du dessus"}
         </p>
-        <button onClick={onRevealAll} style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.35)", fontSize: 13, fontWeight: 700, fontFamily: "var(--font-inter)" }}>
+        <button onClick={onRevealAll} style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.3)", fontSize: 13, fontWeight: 700, fontFamily: "var(--font-inter)" }}>
           Tout révéler &gt;&gt;
         </button>
       </div>
@@ -264,35 +337,47 @@ function CardPileScreen({ cards, cardIndex, onCardPulled, onRevealAll }: {
   );
 }
 
-// ─── Card Suspense + Flip + Reveal Screen ─────────────────────────────────────
+// ─── Card Tension Screen ───────────────────────────────────────────────────────
 
-function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, soundEnabled }: {
-  card: DrawnCard; cardIndex: number; totalCards: number;
-  onNext: () => void; onRevealAll: () => void; soundEnabled: boolean;
+function CardTensionScreen({ card, cardIndex, totalCards, taps, flipped, onTap, onNext, onRevealAll, soundEnabled }: {
+  card: DrawnCard; cardIndex: number; totalCards: number; taps: number; flipped: boolean;
+  onTap: () => void; onNext: () => void; onRevealAll: () => void; soundEnabled: boolean;
 }) {
-  const [flipped, setFlipped] = useState(false);
   const [revealReady, setRevealReady] = useState(false);
   const [imgError, setImgError] = useState(false);
-  const [secretStep, setSecretStep] = useState<0 | 1 | 2 | 3>(card.isSecret ? 1 : 0);
   const dragX = useMotionValue(0);
 
-  const isSpecialRarity = SPECIAL_RARITIES.has(card.rarity);
+  const maxTaps = getTensionSteps(card);
+  const remaining = totalCards - cardIndex - 1;
+  const isSpecial = ["LEGENDAIRE", "CHROMATIQUE", "RAINBOW"].includes(card.rarity);
   const rarity = card.rarity as Rarity;
   const glowColor = RARITY_GLOW[card.rarity] ?? "rgba(255,255,255,0.3)";
   const borderColor = RARITY_BORDER[card.rarity] ?? "#ffffff";
-  const remaining = totalCards - cardIndex - 1;
 
+  // Sound + vibration side effects on tap escalation
   useEffect(() => {
-    if (secretStep === 1) {
-      startRumble(soundEnabled);
-      const t = setTimeout(() => setSecretStep(2), 2000);
-      return () => clearTimeout(t);
+    if (taps === 0) return;
+    if (taps === 1 && maxTaps >= 2) {
+      play("tension-1", soundEnabled);
+      vibrate(20);
+      if (card.isSecret) startRumble(soundEnabled);
     }
-    if (secretStep === 2) {
-      const t = setTimeout(() => setSecretStep(3), 1800);
-      return () => clearTimeout(t);
+    if (taps === 2 && maxTaps >= 3) {
+      play("tension-2", soundEnabled);
+      vibrate([30, 10, 30]);
     }
-  }, [secretStep, soundEnabled]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taps]);
+
+  // Sound + vibration on flip
+  useEffect(() => {
+    if (!flipped) return;
+    stopRumble();
+    play("card-flip", soundEnabled);
+    if (card.isSecret) play("secret-reveal", soundEnabled);
+    vibrate([50, 20, 50, 20, 100]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flipped]);
 
   const handleRevealDone = () => {
     if (!revealReady) {
@@ -302,36 +387,34 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
     }
   };
 
-  // Single tap handler for the whole screen
-  const handleTap = () => {
-    if (revealReady) { onNext(); return; }
-    if (!flipped) {
-      if (card.isSecret) {
-        if (secretStep < 3) {
-          setSecretStep((s) => Math.min(3, (s as number) + 1) as 1 | 2 | 3);
-        } else {
-          stopRumble();
-          setFlipped(true);
-          play("card-flip", soundEnabled);
-          play("secret-reveal", soundEnabled);
-        }
-      } else {
-        setFlipped(true);
-        play("card-flip", soundEnabled);
-      }
-    }
-  };
-
   const handleSwipeEnd = (_: unknown, info: PanInfo) => {
     if (!revealReady) return;
-    if (Math.abs(info.offset.x) > 60 || Math.abs(info.velocity.x) > 300) {
-      onNext();
-    } else {
-      dragX.set(0);
-    }
+    if (Math.abs(info.offset.x) > 60 || Math.abs(info.velocity.x) > 300) onNext();
+    else dragX.set(0);
   };
 
-  // Both faces need -webkit-backface-visibility for iOS Safari
+  const handleScreenTap = () => {
+    if (revealReady) { onNext(); return; }
+    if (!flipped) onTap();
+  };
+
+  // Aura logic
+  const auraType: "none" | "white" | "color" =
+    taps === 0 || taps >= maxTaps ? "none" :
+    maxTaps >= 3 && taps === 1 ? "white" :
+    "color";
+
+  const shouldTremble = !flipped && taps > 0 && taps < maxTaps && maxTaps >= 3;
+  const bigTremble = shouldTremble && card.isSecret;
+  const showZoom = !flipped && taps === 1 && maxTaps >= 3;
+
+  const hintText = (() => {
+    if (revealReady) return remaining > 0 ? "← Glisse ou touche →" : "Voir le récap";
+    if (flipped) return "";
+    if (taps === 0 || taps === maxTaps - 1) return "Touche pour révéler";
+    return "Encore…";
+  })();
+
   const faceStyle: React.CSSProperties = {
     position: "absolute", inset: 0,
     backfaceVisibility: "hidden",
@@ -340,20 +423,19 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
 
   return (
     <motion.div
-      style={{
-        display: "flex", flexDirection: "column", height: "100%",
-        paddingTop: 16, paddingBottom: 32, position: "relative",
-        x: dragX, touchAction: "pan-y",
-      }}
+      style={{ display: "flex", flexDirection: "column", height: "100%", paddingTop: 16, paddingBottom: 32, position: "relative", x: dragX, touchAction: "pan-y" }}
       drag={revealReady ? "x" : false}
       dragConstraints={{ left: -300, right: 300 }}
       dragElastic={0.15}
       onDragEnd={handleSwipeEnd}
-      onTap={handleTap}
+      onTap={handleScreenTap}
     >
-      {/* Background glow for special revealed */}
-      {revealReady && isSpecialRarity && (
-        <div style={{ position: "absolute", inset: 0, background: getSpecialBg(card.rarity), pointerEvents: "none" }} />
+      {/* Background glow (after reveal for special) */}
+      {revealReady && isSpecial && (
+        <div style={{ position: "absolute", inset: 0, pointerEvents: "none",
+          background: card.rarity === "LEGENDAIRE" ? "radial-gradient(ellipse at center, rgba(234,179,8,0.15) 0%, transparent 65%)" :
+            card.rarity === "CHROMATIQUE" ? "radial-gradient(ellipse at 50% 60%, rgba(236,72,153,0.3) 0%, rgba(168,85,247,0.15) 40%, transparent 70%)" :
+            "radial-gradient(ellipse at center, rgba(150,100,255,0.15) 0%, transparent 70%)" }} />
       )}
 
       {/* Top bar */}
@@ -365,13 +447,13 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
         </span>
       </div>
 
-      {/* WTF title (secret steps 1-3, before flip) */}
-      {card.isSecret && secretStep >= 1 && !flipped && (
-        <div style={{ textAlign: "center", padding: "16px 0 12px" }}>
+      {/* WTF (secret cards, taps 1–2, before flip) */}
+      {card.isSecret && taps >= 1 && !flipped && (
+        <div style={{ textAlign: "center", padding: "12px 0 8px" }}>
           <motion.h1
-            animate={secretStep <= 2 ? { x: [-2, 2, -2, 2, 0] } : {}}
-            transition={{ duration: 0.3, repeat: secretStep <= 2 ? Infinity : 0, repeatDelay: 0.4 }}
-            style={{ fontFamily: "var(--font-unbounded)", fontWeight: 900, fontSize: 36, color: "#fff", textShadow: "2px 0 0 #f9232f, -2px 0 0 #6ddcfd", letterSpacing: 2 }}
+            animate={{ x: [-2, 2, -2, 2, 0], rotate: [-1, 1, -1, 1, 0] }}
+            transition={{ duration: 0.35, repeat: Infinity, repeatDelay: 0.3 }}
+            style={{ fontFamily: "var(--font-unbounded)", fontWeight: 900, fontSize: 36, color: "#fff", textShadow: "2px 0 0 #f9232f, -2px 0 0 #6ddcfd", letterSpacing: 2, margin: 0 }}
           >
             WTF ?!
           </motion.h1>
@@ -379,9 +461,9 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
       )}
 
       {/* Special rarity title (after reveal) */}
-      {revealReady && isSpecialRarity && (
-        <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: "center", marginBottom: 16 }}>
-          <span style={{ fontFamily: "var(--font-unbounded)", fontWeight: 900, fontSize: 32, letterSpacing: 3, ...getSpecialTitleStyle(card.rarity) }}>
+      {revealReady && isSpecial && (
+        <motion.div initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: "center", marginBottom: 12 }}>
+          <span style={{ fontFamily: "var(--font-unbounded)", fontWeight: 900, fontSize: 30, letterSpacing: 3, ...getSpecialTitleStyle(card.rarity) }}>
             {card.rarity === "LEGENDAIRE" ? "LÉGENDAIRE" : RARITY_LABELS[rarity]?.toUpperCase()}
           </span>
         </motion.div>
@@ -389,82 +471,115 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
 
       {/* Card area */}
       <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", position: "relative" }}>
-        {/* Rarity pulse glow — special non-secret before flip */}
-        {!flipped && !card.isSecret && isSpecialRarity && (
-          <motion.div animate={{ opacity: [0.3, 0.8, 0.3] }} transition={{ duration: 1.4, repeat: Infinity }}
-            style={{ position: "absolute", inset: -40, background: `radial-gradient(ellipse at center, ${glowColor} 0%, transparent 55%)`, filter: "blur(20px)", pointerEvents: "none" }} />
+
+        {/* Pre-flip aura (white or color) */}
+        {auraType !== "none" && !flipped && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0.5, 1, 0.5], scale: [1, 1.05, 1] }}
+            transition={{ duration: 1.4, repeat: Infinity }}
+            style={{
+              position: "absolute", inset: -48, borderRadius: "50%", filter: "blur(22px)", pointerEvents: "none", zIndex: 0,
+              background: auraType === "white"
+                ? "radial-gradient(ellipse at center, rgba(255,255,255,0.5) 0%, transparent 65%)"
+                : (RARITY_AURA[card.rarity] ?? "radial-gradient(ellipse at center, rgba(255,255,255,0.4) 0%, transparent 65%)"),
+            }}
+          />
         )}
-        {/* Secret glow step 2+ */}
-        {card.isSecret && secretStep >= 2 && !flipped && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            style={{ position: "absolute", inset: -40, background: `radial-gradient(ellipse at center, ${glowColor} 0%, transparent 55%)`, filter: "blur(30px)", pointerEvents: "none" }} />
-        )}
-        {/* Post-flip rarity glow */}
+
+        {/* Post-flip rarity halo */}
         {revealReady && (
-          <div style={{ position: "absolute", inset: -24, background: `radial-gradient(ellipse at center, ${glowColor} 0%, transparent 65%)`, filter: "blur(16px)", borderRadius: "50%", pointerEvents: "none" }} />
+          <div style={{ position: "absolute", inset: -24, background: `radial-gradient(ellipse at center, ${glowColor} 0%, transparent 65%)`, filter: "blur(16px)", borderRadius: "50%", pointerEvents: "none", zIndex: 0 }} />
         )}
 
-        {/* Tremble wrapper (independent from flip axis) */}
-        <motion.div
-          animate={!flipped && card.isSecret && secretStep >= 1 && secretStep <= 2
-            ? { x: [-4, 4, -4], rotate: [-2, 2, -2] }
-            : { x: 0, rotate: 0 }}
-          transition={{ duration: 0.3, repeat: !flipped && card.isSecret && secretStep <= 2 ? Infinity : 0 }}
-          style={{ position: "relative" }}
-        >
-          {/* CardStack behind */}
-          {!flipped && remaining > 0 && (
-            <div style={{ position: "absolute", right: -18, top: 10, pointerEvents: "none" }}>
-              {Array.from({ length: Math.min(remaining, 2) }).map((_, i) => (
-                <div key={i} style={{ position: "absolute", width: 220, height: 330, borderRadius: 14, background: "linear-gradient(135deg, #122129, #0a1419)", border: "1.5px solid #22394a", transform: `rotate(${(i + 1) * 5}deg) translateX(${(i + 1) * 8}px)`, zIndex: -1 - i }} />
+        {/* Small pile indicator — right side, while cards remain */}
+        {remaining > 0 && (
+          <div style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", zIndex: 3 }}>
+            <div style={{ position: "relative", width: 54, height: 80 }}>
+              {Array.from({ length: Math.min(remaining - 1, 2) }).map((_, i) => (
+                <div key={i} style={{
+                  position: "absolute", width: 54, height: 80, borderRadius: 6,
+                  background: "linear-gradient(135deg, #122129, #0a1419)", border: "1px solid #22394a",
+                  transform: `translateX(${-(i + 1) * 3}px) translateY(${(i + 1) * 3}px) rotate(${-(i + 1) * 1.5}deg)`,
+                  zIndex: -i,
+                }} />
               ))}
+              <CardBack width={54} height={80} borderRadius={6} />
             </div>
-          )}
+            <div style={{ textAlign: "center", color: "rgba(255,255,255,0.4)", fontSize: 10, fontWeight: 700, marginTop: 4 }}>
+              ×{remaining}
+            </div>
+          </div>
+        )}
 
-          {/* perspective wrapper + flip container */}
-          <div style={{ perspective: "1200px" }}>
+        {/* Entry animation + tremble + zoom + flip */}
+        <motion.div
+          initial={{ x: 90 }}
+          animate={{ x: 0 }}
+          transition={{ type: "spring", stiffness: 380, damping: 30 }}
+          style={{ position: "relative", zIndex: 2 }}
+        >
+          <motion.div
+            animate={{
+              x: shouldTremble ? (bigTremble ? [-5, 5, -5, 5] : [-3, 3, -3]) : 0,
+              rotate: shouldTremble ? (bigTremble ? [-2, 2, -2, 2] : [-1, 1, -1]) : 0,
+            }}
+            transition={{
+              x: shouldTremble ? { duration: 0.3, repeat: Infinity } : { duration: 0.2 },
+              rotate: shouldTremble ? { duration: 0.3, repeat: Infinity } : { duration: 0.2 },
+            }}
+          >
             <motion.div
-              animate={{ rotateY: flipped ? 180 : 0 }}
-              transition={{ duration: 0.5, ease: "easeInOut" }}
-              style={{ transformStyle: "preserve-3d", position: "relative", width: 220, height: 330 }}
-              onAnimationComplete={() => { if (flipped) handleRevealDone(); }}
+              animate={{ scale: showZoom ? 1.05 : 1 }}
+              transition={{ duration: 0.3 }}
             >
-              {/* Back face — CardBack, faces camera at rotateY=0 */}
-              <div style={faceStyle}>
-                <CardBack width={220} height={330} borderRadius={14} />
-              </div>
+              {/* Light rays (behind, special rarities after flip) */}
+              {revealReady && isSpecial && <LightRaysEffect rarity={card.rarity} />}
 
-              {/* Front face — pre-rotated 180° with plain CSS, NO Framer Motion.
-                  Critical: do NOT use motion.div here or Framer Motion will override
-                  the transform and break the flip. */}
-              <div style={{ ...faceStyle, transform: "rotateY(180deg)" }}>
-                {imgError ? (
-                  <CardBack width={220} height={330} borderRadius={14} />
-                ) : card.rarity === "RAINBOW" ? (
-                  <div style={{ padding: 3, borderRadius: 16, width: "100%", height: "100%", background: "linear-gradient(135deg, #f00, #f80, #ff0, #0f0, #0bf, #00f, #f0f, #f00)", boxShadow: "0 0 30px rgba(255,255,255,0.5)" }}>
-                    <div style={{ borderRadius: 13, overflow: "hidden", width: "100%", height: "100%" }}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={card.imageUrl} alt={card.name} onError={() => setImgError(true)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                    </div>
+              {/* Flip container */}
+              <div style={{ perspective: "1200px" }}>
+                <motion.div
+                  animate={{ rotateY: flipped ? 180 : 0 }}
+                  transition={{ duration: 0.55, ease: "easeInOut" }}
+                  style={{ transformStyle: "preserve-3d", position: "relative", width: 220, height: 330 }}
+                  onAnimationComplete={() => { if (flipped) handleRevealDone(); }}
+                >
+                  {/* Back face */}
+                  <div style={faceStyle}>
+                    <CardBack width={220} height={330} borderRadius={14} />
                   </div>
-                ) : (
-                  <div style={{ width: "100%", height: "100%", borderRadius: 14, overflow: "hidden", border: `2.5px solid ${borderColor}`, boxShadow: `0 0 20px ${glowColor}, 0 8px 24px rgba(0,0,0,0.5)` }}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={card.imageUrl} alt={card.name} onError={() => setImgError(true)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-                  </div>
-                )}
 
-                {revealReady && card.isNew && (
-                  <div style={{ position: "absolute", top: -10, left: -8, background: "#f9232f", color: "#fff", fontSize: 11, fontWeight: 900, fontFamily: "var(--font-unbounded)", padding: "3px 8px", borderRadius: 100, boxShadow: "0 0 10px rgba(249,35,47,0.6)", letterSpacing: 1, zIndex: 2 }}>NEW</div>
-                )}
-                {revealReady && (
-                  <div style={{ position: "absolute", top: -10, right: -8, background: "#0a1419", border: `1.5px solid ${borderColor}`, color: borderColor, fontSize: 10, fontWeight: 800, fontFamily: "var(--font-unbounded)", padding: "3px 8px", borderRadius: 100, letterSpacing: 0.5, zIndex: 2 }}>
-                    {card.rarity === "LEGENDAIRE" ? "LÉGENDAIRE" : RARITY_LABELS[rarity]?.toUpperCase() ?? card.rarity}
+                  {/* Front face — NEVER motion.div here (Framer Motion overrides rotateY) */}
+                  <div style={{ ...faceStyle, transform: "rotateY(180deg)" }}>
+                    {imgError ? (
+                      <CardBack width={220} height={330} borderRadius={14} />
+                    ) : card.rarity === "RAINBOW" ? (
+                      <div style={{ padding: 3, borderRadius: 16, width: "100%", height: "100%", background: "linear-gradient(135deg, #f00, #f80, #ff0, #0f0, #0bf, #00f, #f0f, #f00)", boxShadow: "0 0 30px rgba(255,255,255,0.5)" }}>
+                        <div style={{ borderRadius: 13, overflow: "hidden", width: "100%", height: "100%" }}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={card.imageUrl} alt={card.name} onError={() => setImgError(true)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ width: "100%", height: "100%", borderRadius: 14, overflow: "hidden", border: `2.5px solid ${borderColor}`, boxShadow: `0 0 20px ${glowColor}, 0 8px 24px rgba(0,0,0,0.5)` }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={card.imageUrl} alt={card.name} onError={() => setImgError(true)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                      </div>
+                    )}
+
+                    {revealReady && card.isNew && (
+                      <div style={{ position: "absolute", top: -10, left: -8, background: "#f9232f", color: "#fff", fontSize: 11, fontWeight: 900, fontFamily: "var(--font-unbounded)", padding: "3px 8px", borderRadius: 100, boxShadow: "0 0 10px rgba(249,35,47,0.6)", letterSpacing: 1, zIndex: 2 }}>NEW</div>
+                    )}
+                    {revealReady && (
+                      <div style={{ position: "absolute", top: -10, right: -8, background: "#0a1419", border: `1.5px solid ${borderColor}`, color: borderColor, fontSize: 10, fontWeight: 800, fontFamily: "var(--font-unbounded)", padding: "3px 8px", borderRadius: 100, letterSpacing: 0.5, zIndex: 2 }}>
+                        {card.rarity === "LEGENDAIRE" ? "LÉGENDAIRE" : RARITY_LABELS[rarity]?.toUpperCase() ?? card.rarity}
+                      </div>
+                    )}
                   </div>
-                )}
+                </motion.div>
               </div>
             </motion.div>
-          </div>
+          </motion.div>
         </motion.div>
       </div>
 
@@ -479,21 +594,9 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
 
       {/* Bottom bar */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 20px 0" }}>
-        {revealReady ? (
-          <span style={{ color: "rgba(255,255,255,0.65)", fontSize: 13, fontWeight: 700 }}>
-            {remaining > 0 ? "← Glisse ou touche →" : "Voir le récap"}
-          </span>
-        ) : card.isSecret ? (
-          <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 12, fontWeight: 600 }}>
-            {secretStep < 3 ? `${secretStep}/3 · Touche pour accélérer` : "Touche pour révéler"}
-          </span>
-        ) : (
-          <span style={{ color: "rgba(255,255,255,0.4)", fontSize: 12, fontWeight: 600 }}>Touche pour révéler</span>
-        )}
-        <button
-          onClick={(e) => { e.stopPropagation(); onRevealAll(); }}
-          style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.3)", fontSize: 13, fontWeight: 700, fontFamily: "var(--font-inter)" }}
-        >
+        <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 12, fontWeight: 600 }}>{hintText}</span>
+        <button onClick={(e) => { e.stopPropagation(); onRevealAll(); }}
+          style={{ background: "none", border: "none", cursor: "pointer", color: "rgba(255,255,255,0.3)", fontSize: 13, fontWeight: 700, fontFamily: "var(--font-inter)" }}>
           Tout révéler &gt;&gt;
         </button>
       </div>
@@ -501,7 +604,7 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
   );
 }
 
-// ─── Recap Screen ─────────────────────────────────────────────────────────────
+// ─── Recap ─────────────────────────────────────────────────────────────────────
 
 function RecapCard({ card, delay }: { card: DrawnCard; delay: number }) {
   const rarity = card.rarity as Rarity;
@@ -514,10 +617,8 @@ function RecapCard({ card, delay }: { card: DrawnCard; delay: number }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={card.imageUrl} alt={card.name} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
       </div>
-      {card.isNew && (
-        <div style={{ position: "absolute", top: -7, left: -5, background: "#f9232f", color: "#fff", fontSize: 8, fontWeight: 900, fontFamily: "var(--font-unbounded)", padding: "2px 5px", borderRadius: 100, boxShadow: "0 0 6px rgba(249,35,47,0.6)", letterSpacing: 0.5, zIndex: 2 }}>NEW</div>
-      )}
-      <div style={{ position: "absolute", top: -7, right: -5, background: "#0a1419", border: `1px solid ${borderColor}`, color: borderColor, fontSize: 7, fontWeight: 800, fontFamily: "var(--font-unbounded)", padding: "2px 5px", borderRadius: 100, letterSpacing: 0.3, zIndex: 2, maxWidth: 60, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+      {card.isNew && <div style={{ position: "absolute", top: -7, left: -5, background: "#f9232f", color: "#fff", fontSize: 8, fontWeight: 900, fontFamily: "var(--font-unbounded)", padding: "2px 5px", borderRadius: 100, zIndex: 2 }}>NEW</div>}
+      <div style={{ position: "absolute", top: -7, right: -5, background: "#0a1419", border: `1px solid ${borderColor}`, color: borderColor, fontSize: 7, fontWeight: 800, fontFamily: "var(--font-unbounded)", padding: "2px 5px", borderRadius: 100, zIndex: 2, maxWidth: 60, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
         {RARITY_LABELS[rarity] ?? card.rarity}
       </div>
       {!card.isNew && (
@@ -532,9 +633,7 @@ function RecapCard({ card, delay }: { card: DrawnCard; delay: number }) {
 function RecapScreen({ cards, orbsEarned, onClose, onOpenAgain, soundEnabled }: {
   cards: DrawnCard[]; orbsEarned: number; onClose: () => void; onOpenAgain: () => void; soundEnabled: boolean;
 }) {
-  useEffect(() => {
-    if (orbsEarned > 0) play("orbs", soundEnabled);
-  }, [orbsEarned, soundEnabled]);
+  useEffect(() => { if (orbsEarned > 0) play("orbs", soundEnabled); }, [orbsEarned, soundEnabled]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", paddingTop: 16, paddingBottom: 32 }}>
@@ -553,10 +652,10 @@ function RecapScreen({ cards, orbsEarned, onClose, onOpenAgain, soundEnabled }: 
       </div>
       <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, padding: "0 16px" }}>
         <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
-          {cards.slice(0, 3).map((card, i) => <RecapCard key={card.id + i} card={card} delay={i * 0.08} />)}
+          {cards.slice(0, 3).map((c, i) => <RecapCard key={c.id + i} card={c} delay={i * 0.08} />)}
         </div>
         <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
-          {cards.slice(3, 5).map((card, i) => <RecapCard key={card.id + i + 3} card={card} delay={(i + 3) * 0.08} />)}
+          {cards.slice(3, 5).map((c, i) => <RecapCard key={c.id + i + 3} card={c} delay={(i + 3) * 0.08} />)}
         </div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: "0 20px" }}>
@@ -574,80 +673,85 @@ function RecapScreen({ cards, orbsEarned, onClose, onOpenAgain, soundEnabled }: 
 // ─── Orchestrator ─────────────────────────────────────────────────────────────
 
 export function PackOpeningModal({ pack, energy, isFree, onClose, onOpenAgain, soundEnabled = true, mockFetch }: PackOpeningModalProps) {
-  const [phase, setPhase] = useState<Phase>({ tag: "ready" });
+  const [phase, dispatch] = useReducer(reducer, { tag: "ready" });
+  const autoRef = useRef(-1);
 
-  // Block body scroll while modal is open
+  // Block body scroll
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prev; };
   }, []);
 
+  // Auto-pull subsequent cards (cards 2-5) without user touch
+  useEffect(() => {
+    if (phase.tag !== "pile" || !phase.pileSlid || phase.cardIndex === 0) return;
+    if (autoRef.current === phase.cardIndex) return;
+    autoRef.current = phase.cardIndex;
+    const t = setTimeout(() => dispatch({ type: "CARD_PULLED" }), 300);
+    return () => clearTimeout(t);
+  }, [phase]);
+
   const openBooster = useCallback(async () => {
-    setPhase({ tag: "opening" });
+    dispatch({ type: "CUT" });
     try {
       let cards: DrawnCard[];
       let orbsEarned: number;
       if (mockFetch) {
         const data = await mockFetch();
-        cards = data.cards;
-        orbsEarned = data.orbsEarned;
+        cards = data.cards; orbsEarned = data.orbsEarned;
       } else {
         const res = await fetch("/api/packs/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ packId: pack.id, isFree }) });
         const data = await res.json();
-        if (!res.ok) { setPhase({ tag: "ready" }); return; }
-        cards = data.cards;
-        orbsEarned = data.orbsEarned ?? 0;
+        if (!res.ok) { dispatch({ type: "OPEN_FAIL" }); return; }
+        cards = data.cards; orbsEarned = data.orbsEarned ?? 0;
       }
-      setPhase({ tag: "pile", cardIndex: 0, cards, orbsEarned });
+      dispatch({ type: "OPEN_SUCCESS", cards, orbsEarned });
     } catch {
-      setPhase({ tag: "ready" });
+      dispatch({ type: "OPEN_FAIL" });
     }
   }, [pack.id, isFree, mockFetch]);
 
-  const startCut = useCallback(() => {
+  const handleCut = useCallback(() => {
     play("booster-tear", soundEnabled);
     openBooster();
   }, [soundEnabled, openBooster]);
 
+  const handlePileSlide = useCallback(() => {
+    dispatch({ type: "PILE_SLIDE" });
+  }, []);
+
   const handleCardPulled = useCallback(() => {
-    if (phase.tag !== "pile") return;
     play("tap", soundEnabled);
-    setPhase({ tag: "suspense", cardIndex: phase.cardIndex, cards: phase.cards, orbsEarned: phase.orbsEarned });
-  }, [phase, soundEnabled]);
+    dispatch({ type: "CARD_PULLED" });
+  }, [soundEnabled]);
+
+  const handleTap = useCallback(() => {
+    dispatch({ type: "TAP" });
+  }, []);
 
   const handleNext = useCallback(() => {
-    if (phase.tag !== "suspense") return;
-    const { cardIndex, cards, orbsEarned } = phase;
-    const nextIndex = cardIndex + 1;
-    if (nextIndex >= cards.length) {
-      setPhase({ tag: "recap", cards, orbsEarned });
-    } else {
-      // Return to pile so user pulls the next card manually
-      setPhase({ tag: "pile", cardIndex: nextIndex, cards, orbsEarned });
-    }
-  }, [phase]);
+    dispatch({ type: "NEXT_CARD" });
+  }, []);
 
   const revealAll = useCallback(() => {
-    if (phase.tag === "suspense" || phase.tag === "pile") {
-      stopRumble();
-      setPhase({ tag: "recap", cards: phase.cards, orbsEarned: phase.orbsEarned });
-    }
-  }, [phase]);
+    stopRumble();
+    dispatch({ type: "REVEAL_ALL" });
+  }, []);
 
   return (
     <div
       style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", alignItems: "stretch", justifyContent: "center", background: "#070c10" }}
       onPointerDown={() => unlockSounds()}
     >
-      {/* Stars */}
+      {/* Stars bg */}
       <div style={{ position: "absolute", inset: 0, backgroundImage: "radial-gradient(1px 1px at 20% 30%, rgba(255,255,255,0.4) 0%, transparent 100%), radial-gradient(1px 1px at 55% 15%, rgba(255,255,255,0.3) 0%, transparent 100%), radial-gradient(1px 1px at 70% 50%, rgba(255,255,255,0.35) 0%, transparent 100%), radial-gradient(1px 1px at 85% 25%, rgba(255,255,255,0.25) 0%, transparent 100%), radial-gradient(1px 1px at 10% 65%, rgba(255,255,255,0.3) 0%, transparent 100%), radial-gradient(1px 1px at 40% 80%, rgba(255,255,255,0.2) 0%, transparent 100%)", pointerEvents: "none" }} />
 
       <div style={{ width: "100%", maxWidth: 430, position: "relative" }}>
         <AnimatePresence mode="wait">
           {phase.tag === "ready" && (
             <motion.div key="ready" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ height: "100dvh" }}>
-              <BoosterCutScreen pack={pack} energy={energy} onCut={startCut} onClose={onClose} />
+              <BoosterCutScreen pack={pack} energy={energy} onCut={handleCut} onClose={onClose} />
             </motion.div>
           )}
           {phase.tag === "opening" && (
@@ -660,17 +764,29 @@ export function PackOpeningModal({ pack, energy, isFree, onClose, onOpenAgain, s
               <CardPileScreen
                 cards={phase.cards}
                 cardIndex={phase.cardIndex}
+                pileSlid={phase.pileSlid}
+                onPileSlide={handlePileSlide}
                 onCardPulled={handleCardPulled}
                 onRevealAll={revealAll}
               />
             </motion.div>
           )}
-          {phase.tag === "suspense" && (
-            <motion.div key={`suspense-${phase.cardIndex}`} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={{ height: "100dvh" }}>
-              <CardSuspenseScreen
+          {phase.tag === "tension" && (
+            <motion.div
+              key={`tension-${phase.cardIndex}`}
+              initial={{ opacity: 1 }}
+              animate={{ opacity: 1 }}
+              exit={{ x: -300, opacity: 0 }}
+              transition={{ duration: 0.25 }}
+              style={{ height: "100dvh", position: "absolute", inset: 0 }}
+            >
+              <CardTensionScreen
                 card={phase.cards[phase.cardIndex]}
                 cardIndex={phase.cardIndex}
                 totalCards={phase.cards.length}
+                taps={phase.taps}
+                flipped={phase.flipped}
+                onTap={handleTap}
                 onNext={handleNext}
                 onRevealAll={revealAll}
                 soundEnabled={soundEnabled}
@@ -679,13 +795,7 @@ export function PackOpeningModal({ pack, energy, isFree, onClose, onOpenAgain, s
           )}
           {phase.tag === "recap" && (
             <motion.div key="recap" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} style={{ height: "100dvh" }}>
-              <RecapScreen
-                cards={phase.cards}
-                orbsEarned={phase.orbsEarned}
-                onClose={onClose}
-                onOpenAgain={onOpenAgain}
-                soundEnabled={soundEnabled}
-              />
+              <RecapScreen cards={phase.cards} orbsEarned={phase.orbsEarned} onClose={onClose} onOpenAgain={onOpenAgain} soundEnabled={soundEnabled} />
             </motion.div>
           )}
         </AnimatePresence>

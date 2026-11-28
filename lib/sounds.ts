@@ -9,7 +9,9 @@ export type SoundName =
   | "secret-reveal"
   | "new-card"
   | "orbs"
-  | "tap";
+  | "tap"
+  | "tension-1"
+  | "tension-2";
 
 export const RARITY_REVEAL_SOUND: Record<string, SoundName> = {
   COMMUN:      "reveal-common",
@@ -33,6 +35,8 @@ const FILES: Record<SoundName, string> = {
   "new-card":           "/sounds/new-card.mp3",
   "orbs":               "/sounds/orbs.mp3",
   "tap":                "/sounds/tap.mp3",
+  "tension-1":          "/sounds/tension-1.mp3",
+  "tension-2":          "/sounds/tension-2.mp3",
 };
 
 const cache: Partial<Record<SoundName, HTMLAudioElement>> = {};
