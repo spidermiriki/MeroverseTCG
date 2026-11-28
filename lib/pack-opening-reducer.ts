@@ -11,21 +11,20 @@ export interface DrawnCard {
 export type Phase =
   | { tag: "ready" }
   | { tag: "opening" }
-  | { tag: "pile"; cardIndex: number; cards: DrawnCard[]; orbsEarned: number; pileSlid: boolean }
-  | { tag: "tension"; cardIndex: number; cards: DrawnCard[]; orbsEarned: number; taps: number; flipped: boolean }
+  | { tag: "pile"; cards: DrawnCard[]; orbsEarned: number }
+  | { tag: "card"; cardIndex: number; cards: DrawnCard[]; orbsEarned: number; taps: number; flipped: boolean }
   | { tag: "recap"; cards: DrawnCard[]; orbsEarned: number };
 
 export type Action =
   | { type: "CUT" }
   | { type: "OPEN_SUCCESS"; cards: DrawnCard[]; orbsEarned: number }
   | { type: "OPEN_FAIL" }
-  | { type: "PILE_SLIDE" }
-  | { type: "CARD_PULLED" }
-  | { type: "TAP" }
-  | { type: "NEXT_CARD" }
+  | { type: "PILE_SLIDE" }  // pile glisse à droite → carte 0 en centre, face cachée
+  | { type: "TAP" }         // touche la carte face cachée → montée en tension / flip
+  | { type: "NEXT_CARD" }   // touche la carte face visible → sort à gauche, carte suivante du tas
   | { type: "REVEAL_ALL" };
 
-/** How many taps are needed to flip this card. */
+/** Nombre de touchers nécessaires pour retourner cette carte. */
 export function getTensionSteps(card: DrawnCard): number {
   if (card.isSecret) return 3;
   switch (card.rarity) {
@@ -44,24 +43,19 @@ export function reducer(state: Phase, action: Action): Phase {
 
     case "OPEN_SUCCESS":
       return state.tag === "opening"
-        ? { tag: "pile", cardIndex: 0, cards: action.cards, orbsEarned: action.orbsEarned, pileSlid: false }
+        ? { tag: "pile", cards: action.cards, orbsEarned: action.orbsEarned }
         : state;
 
     case "OPEN_FAIL":
       return state.tag === "opening" ? { tag: "ready" } : state;
 
     case "PILE_SLIDE":
-      return state.tag === "pile" && !state.pileSlid
-        ? { ...state, pileSlid: true }
-        : state;
-
-    case "CARD_PULLED":
-      return state.tag === "pile" && state.pileSlid
-        ? { tag: "tension", cardIndex: state.cardIndex, cards: state.cards, orbsEarned: state.orbsEarned, taps: 0, flipped: false }
+      return state.tag === "pile"
+        ? { tag: "card", cardIndex: 0, cards: state.cards, orbsEarned: state.orbsEarned, taps: 0, flipped: false }
         : state;
 
     case "TAP": {
-      if (state.tag !== "tension" || state.flipped) return state;
+      if (state.tag !== "card" || state.flipped) return state;
       const maxTaps = getTensionSteps(state.cards[state.cardIndex]);
       const nextTaps = state.taps + 1;
       return nextTaps >= maxTaps
@@ -70,15 +64,15 @@ export function reducer(state: Phase, action: Action): Phase {
     }
 
     case "NEXT_CARD": {
-      if (state.tag !== "tension" || !state.flipped) return state;
+      if (state.tag !== "card" || !state.flipped) return state;
       const next = state.cardIndex + 1;
       return next >= state.cards.length
         ? { tag: "recap", cards: state.cards, orbsEarned: state.orbsEarned }
-        : { tag: "pile", cardIndex: next, cards: state.cards, orbsEarned: state.orbsEarned, pileSlid: true };
+        : { ...state, cardIndex: next, taps: 0, flipped: false };
     }
 
     case "REVEAL_ALL":
-      return state.tag === "tension" || state.tag === "pile"
+      return state.tag === "card" || state.tag === "pile"
         ? { tag: "recap", cards: state.cards, orbsEarned: state.orbsEarned }
         : state;
 
@@ -87,7 +81,7 @@ export function reducer(state: Phase, action: Action): Phase {
   }
 }
 
-/** Drive the reducer through the full card-by-card sequence (for tests). */
+/** Simule le flux complet carte par carte (utilisé dans les tests). */
 export function runFullFlow(cards: DrawnCard[], orbsEarned: number): Phase[] {
   const states: Phase[] = [{ tag: "ready" }];
   const dispatch = (a: Action) => {
@@ -97,7 +91,6 @@ export function runFullFlow(cards: DrawnCard[], orbsEarned: number): Phase[] {
   dispatch({ type: "OPEN_SUCCESS", cards, orbsEarned });
   dispatch({ type: "PILE_SLIDE" });
   for (let i = 0; i < cards.length; i++) {
-    dispatch({ type: "CARD_PULLED" });
     const maxTaps = getTensionSteps(cards[i]);
     for (let t = 0; t < maxTaps; t++) {
       dispatch({ type: "TAP" });
