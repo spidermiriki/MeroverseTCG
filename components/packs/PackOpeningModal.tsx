@@ -438,17 +438,19 @@ function CardSuspenseScreen({ card, cardIndex, totalCards, onNext, onRevealAll, 
                   Critical: do NOT use motion.div here or Framer Motion will override
                   the transform and break the flip. */}
               <div style={{ ...faceStyle, transform: "rotateY(180deg)" }}>
-                {card.rarity === "RAINBOW" ? (
+                {imgError ? (
+                  <CardBack width={220} height={330} borderRadius={14} />
+                ) : card.rarity === "RAINBOW" ? (
                   <div style={{ padding: 3, borderRadius: 16, width: "100%", height: "100%", background: "linear-gradient(135deg, #f00, #f80, #ff0, #0f0, #0bf, #00f, #f0f, #f00)", boxShadow: "0 0 30px rgba(255,255,255,0.5)" }}>
                     <div style={{ borderRadius: 13, overflow: "hidden", width: "100%", height: "100%" }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={imgError ? "/brand/card-back.png" : card.imageUrl} alt={card.name} onError={() => setImgError(true)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                      <img src={card.imageUrl} alt={card.name} onError={() => setImgError(true)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                     </div>
                   </div>
                 ) : (
                   <div style={{ width: "100%", height: "100%", borderRadius: 14, overflow: "hidden", border: `2.5px solid ${borderColor}`, boxShadow: `0 0 20px ${glowColor}, 0 8px 24px rgba(0,0,0,0.5)` }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={imgError ? "/brand/card-back.png" : card.imageUrl} alt={card.name} onError={() => setImgError(true)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                    <img src={card.imageUrl} alt={card.name} onError={() => setImgError(true)} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                   </div>
                 )}
 
