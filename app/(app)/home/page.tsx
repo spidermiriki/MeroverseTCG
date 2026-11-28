@@ -85,9 +85,10 @@ export default function HomePage() {
   return (
     <div
       style={{
-        minHeight: "100vh",
+        height: "100%",
         display: "flex",
         flexDirection: "column",
+        overflow: "hidden",
       }}
     >
       {/* ── Top bar ── */}
@@ -260,7 +261,7 @@ export default function HomePage() {
         <div
           style={{
             position: "fixed",
-            bottom: 80, // above bottom nav
+            bottom: "calc(90px + env(safe-area-inset-bottom, 0px))",
             left: 0,
             right: 0,
             padding: "0 20px",
