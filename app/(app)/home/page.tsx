@@ -163,14 +163,7 @@ export default function HomePage() {
       </h1>
 
       {/* Vitrine booster */}
-      <div
-        className="flex-1 flex flex-col items-center justify-between overflow-hidden rounded-[20px] pt-[22px] pb-4 px-4 border relative"
-        style={{
-          background: "linear-gradient(57deg, rgba(234,67,22,0) 0%, rgba(234,67,22,0) 50%, rgba(234,67,22,0.55) 82%, rgba(249,35,47,0.9) 100%), linear-gradient(90deg, rgba(18,33,41,0.78), rgba(18,33,41,0.78))",
-          borderColor: "#223944",
-          backdropFilter: "blur(7px)",
-        }}
-      >
+      <div className="flex-1 flex flex-col items-center justify-between overflow-hidden rounded-[20px] pt-[22px] pb-4 px-4 relative">
         {/* Lueurs bicolores */}
         <div className="absolute inset-0 overflow-hidden rounded-[20px] pointer-events-none">
           <div style={{ position: "absolute", background: "rgba(234,67,22,0.9)", filter: "blur(11px)", width: 113, height: 344, top: 82, left: -10, borderRadius: 16 }} />

@@ -4,7 +4,6 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, Sparkles } from "lucide-react";
-import { SpaceBackground } from "@/components/SpaceBackground";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -49,12 +48,8 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col items-center justify-center px-4 overflow-hidden">
-      {/* Space background */}
-      <SpaceBackground />
-
-      {/* Content */}
-      <div className="relative z-10 w-full max-w-sm flex flex-col items-center">
+    <div className="flex-1 flex flex-col items-center justify-center px-4">
+      <div className="w-full max-w-sm flex flex-col items-center">
 
         {/* Logo */}
         <div className="mb-8 text-center">
