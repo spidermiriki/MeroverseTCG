@@ -113,9 +113,11 @@ NEXTAUTH_URL       # URL publique (ex: https://meroverse.vercel.app)
 
 ---
 
-## Commits
+## Commits et Pull Requests
 
-Ne jamais ajouter de ligne `Co-Authored-By:` dans les messages de commit.
+- Ne jamais ajouter de ligne `Co-Authored-By:` dans les messages de commit.
+- Ne jamais ajouter de mention Claude / "Generated with" dans les descriptions de PR.
+- Aucune attribution Claude nulle part — ni commits, ni PR, ni commentaires.
 
 ---
 
