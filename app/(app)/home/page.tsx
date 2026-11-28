@@ -92,7 +92,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="flex flex-col min-h-[calc(100svh-96px)] px-6 pt-6 pb-4 gap-6">
+    <div className="flex flex-col h-[calc(100svh-96px)] overflow-hidden px-6 pt-6 pb-4 gap-6">
       {/* Barre du joueur */}
       <div className="flex items-center justify-between shrink-0">
         {/* Pièces */}
