@@ -126,6 +126,7 @@ export default function DevBoosterPage() {
           isFree={true}
           onClose={handleClose}
           onOpenAgain={handleClose}
+          soundEnabled={false}
           mockFetch={makeMockFetch(activeScenario)}
         />
       )}

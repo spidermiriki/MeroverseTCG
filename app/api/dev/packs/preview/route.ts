@@ -43,13 +43,15 @@ export async function GET(req: NextRequest) {
   let drawn: (typeof allCards[0] & { isNew: boolean })[] = [];
 
   if (scenario === "legendaire") {
-    const star = legendaires.length > 0 ? pick(legendaires) : pickNormal();
+    // Force isSecret: false to test the special legendary reveal (not the WTF announcement)
+    const star = legendaires.length > 0 ? { ...pick(legendaires), isSecret: false } : pickNormal();
     drawn = [
       { ...star, isNew: true },
       ...Array.from({ length: 4 }, () => ({ ...pickNormal(), isNew: true })),
     ];
   } else if (scenario === "chromatique") {
-    const star = chromatiques.length > 0 ? pick(chromatiques) : pickNormal();
+    // Force isSecret: false to test the chromatique reveal separately
+    const star = chromatiques.length > 0 ? { ...pick(chromatiques), isSecret: false } : pickNormal();
     drawn = [
       { ...star, isNew: true },
       ...Array.from({ length: 4 }, () => ({ ...pickNormal(), isNew: true })),
